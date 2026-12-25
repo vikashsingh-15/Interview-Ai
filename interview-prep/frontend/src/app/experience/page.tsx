@@ -6,6 +6,7 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { SignInPrompt } from '@/components/auth/SignInPrompt';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
+import { CardGridSkeleton, PageSkeleton } from '@/components/ui/Skeleton';
 import api from '@/lib/api';
 
 interface Experience {
@@ -27,13 +28,13 @@ export default function ExperiencePage() {
       .catch(() => { if (active) setError('Could not load your work experience. Please try again.'); });
     return () => { active = false; };
   }, [user]);
-  if (isLoading) return <SignInPrompt pageName="your work experience" returnTo="/experience" isLoading />;
+  if (isLoading) return <PageSkeleton variant="cards" label="Checking your sign-in" />;
   if (!user) return <SignInPrompt pageName="your work experience" returnTo="/experience" />;
   return <div className="min-h-screen bg-brand-background py-8 px-4"><div className="max-w-6xl mx-auto">
     <h1 className="text-2xl font-bold text-brand-primary">Your work experience</h1>
     <p className="my-4 text-brand-textSecondary">Prepare to explain your responsibilities, achievements and technical claims. Review and edit these facts in <Link href="/onboarding" className="text-brand-secondary underline">resume review</Link>.</p>
     {error && <p role="alert" className="text-red-600">{error}</p>}
-    {!entries && !error && <p>Loading experience…</p>}
+    {!entries && !error && <CardGridSkeleton count={4} columns="md:grid-cols-2" label="Loading experience" />}
     {entries?.length === 0 && <p>No experience yet. Add your actual work experience in resume review.</p>}
     <div className="grid gap-6 md:grid-cols-2">{entries?.map(e => <Card key={e._id}>
       <CardHeader><CardTitle>{e.company}</CardTitle><p>{e.role}</p><p className="text-sm text-brand-textSecondary">{dateLabel(e.startDate)} – {e.currentRole ? 'Present' : dateLabel(e.endDate)}</p></CardHeader>

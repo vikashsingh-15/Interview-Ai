@@ -5,6 +5,7 @@ import Link from 'next/link';
 import api from '@/lib/api';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { SignInPrompt } from '@/components/auth/SignInPrompt';
+import { PageSkeleton, SectionSkeleton } from '@/components/ui/Skeleton';
 
 type Requirement = { requirement:string; jobQuote:string; resumeEvidence:string; topic:string; suggestion:string; completed:boolean };
 type Plan = { _id:string; title:string; description:string; requirements:Requirement[] };
@@ -16,6 +17,7 @@ export default function JobPreparationPage() {
   const [plans,setPlans] = useState<Plan[]>([]);
   const [selected,setSelected] = useState<Plan | null>(null);
   const [busy,setBusy] = useState(false);
+  const [plansLoading,setPlansLoading] = useState(true);
   const [error,setError] = useState('');
   async function analyze(event:FormEvent) {
     event.preventDefault(); setBusy(true); setError('');
@@ -25,7 +27,7 @@ export default function JobPreparationPage() {
     } catch (err:any) { setError(err.response?.data?.error?.message || 'Could not analyze this job description. Please try again.'); }
     finally { setBusy(false); }
   }
-  useEffect(()=>{ if(isAuthenticated) api.get('/profile/job-plans').then(res=>setPlans(res.data.data)).catch(()=>setError('Could not load saved plans.')); },[isAuthenticated]);
+  useEffect(()=>{ if(!isAuthenticated) return; api.get('/profile/job-plans').then(res=>setPlans(res.data.data)).catch(()=>setError('Could not load saved plans.')).finally(()=>setPlansLoading(false)); },[isAuthenticated]);
   async function toggle(index:number,completed:boolean) {
     if(!selected) return;
     try { const res=await api.patch(`/profile/job-plans/${selected._id}`,{index,completed}); setSelected(res.data.data); setPlans(prev=>prev.map(p=>p._id===selected._id?res.data.data:p)); }
@@ -36,11 +38,13 @@ export default function JobPreparationPage() {
     try { await api.delete(`/profile/job-plans/${selected._id}`); setPlans(prev=>prev.filter(p=>p._id!==selected._id)); setSelected(null); }
     catch { setError('Could not delete this plan.'); }
   }
-  if(isLoading || !isAuthenticated) return <SignInPrompt pageName="job preparation" returnTo="/job-preparation" isLoading={isLoading} />;
+  if(isLoading) return <PageSkeleton variant="form" label="Checking your sign-in" />;
+  if(!isAuthenticated) return <SignInPrompt pageName="job preparation" returnTo="/job-preparation" />;
   return <main className="mx-auto max-w-4xl space-y-6 p-6">
     <h1 className="text-3xl font-bold">Prepare for a job</h1>
     <p>Paste a job description to compare its requirements with your confirmed resume and choose topics to practice.</p>
-    {plans.length>0 && <label className="block">Saved plans<select className="ml-2 rounded border p-2" value={selected?._id || ''} onChange={e=>setSelected(plans.find(p=>p._id===e.target.value) || null)}><option value="">Select a plan</option>{plans.map(p=><option key={p._id} value={p._id}>{p.title}</option>)}</select></label>}
+    {plansLoading && <SectionSkeleton rows={1} label="Loading saved plans" />}
+    {!plansLoading && plans.length>0 && <label className="block">Saved plans<select className="ml-2 rounded border p-2" value={selected?._id || ''} onChange={e=>setSelected(plans.find(p=>p._id===e.target.value) || null)}><option value="">Select a plan</option>{plans.map(p=><option key={p._id} value={p._id}>{p.title}</option>)}</select></label>}
     <form onSubmit={analyze} className="space-y-3">
       <label className="block">Plan name<input className="mt-2 block w-full rounded border p-2" maxLength={150} value={title} onChange={e=>setTitle(e.target.value)} placeholder="Company and role" /></label>
       <label className="block">Job description<textarea className="mt-2 block w-full rounded border p-3" rows={10} minLength={40} maxLength={12000} required value={description} onChange={event=>setDescription(event.target.value)} /></label>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { SignInPrompt } from '@/components/auth/SignInPrompt';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
@@ -9,10 +10,25 @@ import { Button } from '@/components/ui/Button';
 import { Progress } from '@/components/ui/Progress';
 import api, { ApiResponse } from '@/lib/api';
 import { PastQuestionDay } from '@/types';
-import { AnswerView, RevealedAnswer } from '@/components/features/AnswerView';
-import { TrackerHistory } from '@/components/tracker/TrackerHistory';
-import { PlannerHistory } from '@/components/planner/PlannerHistory';
-import { InterviewCalendar } from '@/components/calendar/InterviewCalendar';
+import type { RevealedAnswer } from '@/components/features/AnswerView';
+import { PageSkeleton, SectionSkeleton, Skeleton } from '@/components/ui/Skeleton';
+
+const AnswerView = dynamic(
+  () => import('@/components/features/AnswerView').then((m) => m.AnswerView),
+  { loading: () => <SectionSkeleton rows={3} label="Loading answer" /> },
+);
+const TrackerHistory = dynamic(
+  () => import('@/components/tracker/TrackerHistory').then((m) => m.TrackerHistory),
+  { loading: () => <SectionSkeleton rows={4} label="Loading tracker history" /> },
+);
+const PlannerHistory = dynamic(
+  () => import('@/components/planner/PlannerHistory').then((m) => m.PlannerHistory),
+  { loading: () => <SectionSkeleton rows={4} label="Loading planner history" /> },
+);
+const InterviewCalendar = dynamic(
+  () => import('@/components/calendar/InterviewCalendar').then((m) => m.InterviewCalendar),
+  { loading: () => <SectionSkeleton rows={5} label="Loading calendar" /> },
+);
 
 const TYPE_LABELS: Record<string, { label: string; color: string }> = {
   technical: { label: 'Technical', color: 'bg-brand-secondary' },
@@ -121,7 +137,7 @@ export default function HistoryPage() {
       ? Math.round(days.reduce((sum, d) => sum + d.performanceScore, 0) / days.length)
       : 0;
 
-  if (authLoading) return <SignInPrompt pageName="your history" returnTo="/history" isLoading />;
+  if (authLoading) return <PageSkeleton variant="list" label="Checking your sign-in" />;
   if (!isAuthenticated) return <SignInPrompt pageName="your history" returnTo="/history" />;
 
   return (
@@ -179,11 +195,15 @@ export default function HistoryPage() {
 
         {/* Loading */}
         {isLoading && (
-          <Card className="mt-8">
-            <CardContent className="p-10 flex justify-center">
-              <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-brand-secondary" />
-            </CardContent>
-          </Card>
+          <div className="mt-8 space-y-4" role="status" aria-label="Loading history">
+            {Array.from({ length: 3 }).map((_, index) => (
+              <div key={index} className="rounded-lg border border-brand-border bg-brand-surface p-5 shadow-sm">
+                <Skeleton className="mb-3 h-5 w-1/3" />
+                <Skeleton className="mb-2 h-3 w-full" />
+                <Skeleton className="h-3 w-2/3" />
+              </div>
+            ))}
+          </div>
         )}
 
         {/* Empty */}

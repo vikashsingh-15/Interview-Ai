@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/providers/AuthProvider';
+import { PageSkeleton } from '@/components/ui/Skeleton';
 import api from '@/lib/api';
 import Link from 'next/link';
 
@@ -28,6 +29,7 @@ export default function OnboardingPage() {
   const [loadedResumeId,setLoadedResumeId] = useState('');
   const [reviewed,setReviewed] = useState(false);
   const [busy,setBusy] = useState(false);
+  const [loading,setLoading] = useState(true);
   const [message,setMessage] = useState('');
   const [role,setRole] = useState('');
   const [level,setLevel] = useState('');
@@ -69,8 +71,10 @@ export default function OnboardingPage() {
   }
   useEffect(()=> {
     if (isLoading) return;
-    if (!user) { router.replace('/login'); return; }
-    load().catch(e=>setMessage(e.response?.data?.error?.message || 'Could not load profile'));
+    if (!user) { router.replace('/login'); setLoading(false); return; }
+    load()
+      .catch(e=>setMessage(e.response?.data?.error?.message || 'Could not load profile'))
+      .finally(()=>setLoading(false));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[user,isLoading]);
   async function act(action:()=>Promise<void>) {
@@ -180,7 +184,7 @@ export default function OnboardingPage() {
       router.push('/sessions/today');
     });
   }
-  if (isLoading) return <p className="p-8">Loading…</p>;
+  if (isLoading || loading) return <PageSkeleton variant="form" label={isLoading ? 'Checking your sign-in' : 'Loading your profile'} />;
   return <main className="max-w-4xl mx-auto p-6 space-y-8">
     <header><h1 className="text-3xl font-bold">Your personalized interview profile</h1>
       <p className="mt-2">Your resume is the starting point—not a verified record. Confirm only what you actually know or contributed.</p>

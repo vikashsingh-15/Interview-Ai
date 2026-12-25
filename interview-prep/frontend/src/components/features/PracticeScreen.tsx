@@ -7,6 +7,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Progress } from '@/components/ui/Progress';
+import { PageSkeleton, Skeleton } from '@/components/ui/Skeleton';
 import api, { logQuestionGenerationError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { AnswerView, RevealedAnswer } from '@/components/features/AnswerView';
@@ -421,17 +422,14 @@ export function PracticeScreen({ source, initialTopic }: { source?: { kind: 'pro
     [historyAnswerLoading]
   );
 
-  if (authLoading || (!isAuthenticated && !authLoading)) {
+  if (authLoading) return <PageSkeleton variant="cards" label="Checking your sign-in" />;
+  if (!isAuthenticated) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-brand-background">
-        {authLoading ? (
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand-secondary" />
-        ) : (
-          <Card className="max-w-md"><CardContent className="p-8 text-center">
-            <p className="text-brand-textSecondary">Sign in to practice topics.</p>
-            <Link href="/login" className="mt-4 inline-block text-brand-secondary hover:underline">Sign in</Link>
-          </CardContent></Card>
-        )}
+        <Card className="max-w-md"><CardContent className="p-8 text-center">
+          <p className="text-brand-textSecondary">Sign in to practice topics.</p>
+          <Link href="/login" className="mt-4 inline-block text-brand-secondary hover:underline">Sign in</Link>
+        </CardContent></Card>
       </div>
     );
   }
@@ -844,7 +842,11 @@ export function PracticeScreen({ source, initialTopic }: { source?: { kind: 'pro
             <Card className="mt-3">
               <CardContent className="p-5">
                 {historyLoading ? (
-                  <p className="text-sm text-brand-textSecondary">Loading…</p>
+                  <div role="status" aria-label="Loading practice history" className="space-y-2">
+                    {Array.from({ length: 3 }).map((_, index) => (
+                      <Skeleton key={index} className="h-12 w-full" />
+                    ))}
+                  </div>
                 ) : history.length === 0 ? (
                   <p className="text-sm text-brand-textSecondary">No practice history yet.</p>
                 ) : (

@@ -106,6 +106,8 @@ router.get(
             isSystemDesign: q.questionSnapshot?.isSystemDesign,
             isCoding: q.questionSnapshot?.isCoding,
             isProjectInterview: q.questionSnapshot?.isProjectInterview,
+            isRevision: q.isRevision,
+            revisionNumber: q.revisionNumber,
             status: q.status,
             answer: q.answer,
             answerTimeSeconds: q.answerTimeSeconds,

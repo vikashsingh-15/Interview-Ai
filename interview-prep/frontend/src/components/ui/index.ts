@@ -5,3 +5,4 @@ export { Input } from './Input';
 export { Textarea } from './Textarea';
 export { Progress } from './Progress';
 export { Select } from './Select';
+export { Skeleton, SectionSkeleton, CardGridSkeleton, PageSkeleton } from './Skeleton';

@@ -3,6 +3,7 @@ import { useEffect,useRef,useState } from 'react';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
+import { PageSkeleton } from '@/components/ui/Skeleton';
 export default function MockInterviewPage() {
   const {user,isLoading}=useAuth();const router=useRouter();
   const [topic,setTopic]=useState(''),[type,setType]=useState('technical'),[interview,setInterview]=useState<any>(null);
@@ -63,10 +64,11 @@ export default function MockInterviewPage() {
       throw error;
     }
   }
+  if (isLoading || restoring) return <PageSkeleton variant="form" label={isLoading ? 'Checking your sign-in' : 'Restoring your interview'} />;
   return <main className="max-w-3xl mx-auto p-6 space-y-5"><h1 className="text-3xl font-bold">Personal interviewer</h1>
     <p>Practice a selected topic from your profile. Follow-ups respond to your answers; they are not a prewritten list.</p>
     <p role="status">{message}</p>
-    {restoring ? <p>Restoring your interview…</p> : !interview?<form className="space-y-3" onSubmit={e=>{e.preventDefault();void act(async()=>setInterview((await api.post('/mock-interviews/start',{topic,type})).data.data));}}>
+    {!interview?<form className="space-y-3" onSubmit={e=>{e.preventDefault();void act(async()=>setInterview((await api.post('/mock-interviews/start',{topic,type})).data.data));}}>
       <label className="block">Topic<input className="block w-full border rounded p-2" value={topic} required onChange={e=>setTopic(e.target.value)} /></label>
       <label className="block">Interview type<select className="block w-full border rounded p-2" value={type} onChange={e=>setType(e.target.value)}>{['technical','system_design','project_deep_dive','behavioral','leadership','custom'].map(v=><option key={v}>{v}</option>)}</select></label>
       <button className="bg-blue-700 text-white rounded p-2" disabled={busy}>Start interview</button>

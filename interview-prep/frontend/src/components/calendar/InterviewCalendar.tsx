@@ -5,6 +5,7 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { SectionSkeleton, Skeleton } from '@/components/ui/Skeleton';
 import api, { ApiResponse } from '@/lib/api';
 import { CalendarMonthOverview, DailyRecord, DailyRecordEntry } from '@/types';
 
@@ -129,8 +130,19 @@ export function InterviewCalendar() {
                 </div>
 
                 {isLoading ? (
-                  <div className="py-16 flex justify-center">
-                    <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-brand-secondary" />
+                  <div role="status" aria-label="Loading calendar">
+                    <div className="grid grid-cols-7 gap-1 mb-1">
+                      {WEEKDAYS.map((w) => (
+                        <div key={w} className="text-center text-xs font-medium text-brand-textSecondary py-1">
+                          {w}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-7 gap-1">
+                      {Array.from({ length: 42 }).map((_, index) => (
+                        <Skeleton key={index} className="aspect-square" />
+                      ))}
+                    </div>
                   </div>
                 ) : (
                   <>
@@ -202,9 +214,7 @@ export function InterviewCalendar() {
               </CardHeader>
               <CardContent>
                 {isLoadingDay ? (
-                  <div className="py-10 flex justify-center">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand-secondary" />
-                  </div>
+                  <SectionSkeleton rows={5} label="Loading this day" />
                 ) : !selectedDate ? (
                   <p className="text-sm text-brand-textSecondary">
                     Click a calendar day to see every question asked and search performed on that

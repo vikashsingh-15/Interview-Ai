@@ -7,6 +7,7 @@ import { SignInPrompt } from '@/components/auth/SignInPrompt';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { CardGridSkeleton, PageSkeleton } from '@/components/ui/Skeleton';
 import api from '@/lib/api';
 
 interface PrepProject {
@@ -59,7 +60,7 @@ export default function ProjectsPage() {
   }, [authLoading, isAuthenticated]);
 
   if (authLoading) {
-    return <SignInPrompt pageName="your projects" returnTo="/projects" isLoading />;
+    return <PageSkeleton variant="cards" label="Checking your sign-in" />;
   }
 
   if (!isAuthenticated) {
@@ -78,6 +79,10 @@ export default function ProjectsPage() {
           <Card className="mb-6"><CardContent className="p-5 text-sm text-red-600">
             Could not load your projects. Check that the backend is running, then refresh.
           </CardContent></Card>
+        )}
+
+        {!projects && !failed && (
+          <CardGridSkeleton count={4} columns="md:grid-cols-2" label="Loading your projects" />
         )}
 
         {projects && projects.length === 0 && (

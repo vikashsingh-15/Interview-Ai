@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { SignInPrompt } from '@/components/auth/SignInPrompt';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
@@ -8,8 +9,13 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import api, { ApiResponse, logQuestionGenerationError } from '@/lib/api';
 import { UserPreferences } from '@/types';
-import { ResumeManager } from '@/components/resume/ResumeManager';
+import { PageSkeleton, SectionSkeleton } from '@/components/ui/Skeleton';
 import { useTheme, ThemeMode } from '@/components/providers/ThemeProvider';
+
+const ResumeManager = dynamic(
+  () => import('@/components/resume/ResumeManager').then((m) => m.ResumeManager),
+  { loading: () => <SectionSkeleton rows={4} label="Loading resumes" /> },
+);
 
 const DIFFICULTY_OPTIONS: Array<{
   value: 'easy' | 'medium' | 'hard' | 'extra_hard' | 'mixed';
@@ -237,15 +243,11 @@ export default function SettingsPage() {
     }
   };
 
-  if (authLoading) return <SignInPrompt pageName="settings" returnTo="/settings" isLoading />;
+  if (authLoading) return <PageSkeleton variant="settings" label="Checking your sign-in" />;
   if (!isAuthenticated) return <SignInPrompt pageName="settings" returnTo="/settings" />;
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand-secondary" />
-      </div>
-    );
+    return <PageSkeleton variant="settings" label="Loading settings" />;
   }
 
   const activeDifficulty = prefs?.difficulty || 'mixed';

@@ -7,6 +7,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import api, { ApiResponse } from '@/lib/api';
+import { PageSkeleton, SectionSkeleton } from '@/components/ui/Skeleton';
 import { WebSearchResponse, RecentSearch } from '@/types';
 import { formatDate } from '@/lib/utils';
 
@@ -69,7 +70,7 @@ export default function SearchPage() {
   };
 
   if (!authLoading && !isAuthenticated) return <SignInPrompt pageName="web search" returnTo="/search" />;
-  if (authLoading) return <SignInPrompt pageName="web search" returnTo="/search" isLoading />;
+  if (authLoading) return <PageSkeleton variant="list" label="Checking your sign-in" />;
 
   return (
     <div className="min-h-screen bg-brand-background">
@@ -134,13 +135,7 @@ export default function SearchPage() {
         )}
 
         {/* Loading */}
-        {isLoading && (
-          <Card className="mt-8">
-            <CardContent className="p-10 flex items-center justify-center">
-              <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-brand-secondary" />
-            </CardContent>
-          </Card>
-        )}
+        {isLoading && <SectionSkeleton rows={5} className="mt-8" label="Searching the web" />}
 
         {/* Results */}
         {result && (

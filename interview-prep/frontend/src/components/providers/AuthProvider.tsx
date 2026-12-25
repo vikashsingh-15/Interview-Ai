@@ -19,6 +19,28 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 const AUTH_TIMEOUT_MS = 45000;
 const RETRY_DELAYS_MS = [1500, 3000, 5000, 10000, 15000, 20000];
 const REVALIDATE_AFTER_MS = 30000;
+const USER_CACHE_KEY = 'interview-prep-user-cache';
+
+// Remember the last user for this browser tab only. This is a display hint so
+// pages can start loading at once. The server still checks the session cookie
+// on every request and a 401 clears this cache.
+function readCachedUser(): User | null {
+  try {
+    const raw = window.sessionStorage.getItem(USER_CACHE_KEY);
+    return raw ? (JSON.parse(raw) as User) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedUser(user: User | null) {
+  try {
+    if (user) window.sessionStorage.setItem(USER_CACHE_KEY, JSON.stringify(user));
+    else window.sessionStorage.removeItem(USER_CACHE_KEY);
+  } catch {
+    /* Storage may be unavailable. */
+  }
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -43,6 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const response = await api.get('/auth/me', { timeout: AUTH_TIMEOUT_MS });
       if (!alive.current) return 'authenticated';
       setUser(response.data.data);
+      writeCachedUser(response.data.data);
       setIsLoading(false);
       lastCheck.current = Date.now();
       return 'authenticated';
@@ -50,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error?.response?.status === 401) {
         if (alive.current) {
           setUser(null);
+          writeCachedUser(null);
           setIsLoading(false);
           lastCheck.current = Date.now();
         }
@@ -80,6 +104,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Fetch current user on mount and retry while the server is unreachable.
   useEffect(() => {
     alive.current = true;
+    // Show the cached user and let pages load their data while /auth/me runs.
+    const cached = readCachedUser();
+    if (cached) {
+      setUser(cached);
+      setIsLoading(false);
+    }
     checkWithRetry();
 
     // Re-check when the tab or app becomes visible again so a temporary
@@ -112,6 +142,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       console.error('Logout error:', error);
     } finally {
       setUser(null);
+      writeCachedUser(null);
       lastCheck.current = Date.now();
     }
   }, [clearRetry]);

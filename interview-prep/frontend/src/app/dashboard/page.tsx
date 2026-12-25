@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -11,10 +12,19 @@ import { Session, Analytics } from '@/types';
 import { formatDate, formatTime, calculateProgress, cn, truncate } from '@/lib/utils';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { TrackerSection } from '@/components/tracker/TrackerSection';
-import { PlannerSection } from '@/components/planner/PlannerSection';
 import { SignInPrompt } from '@/components/auth/SignInPrompt';
 import { TopicAnalytics } from '@/components/features/TopicAnalytics';
+import { PageSkeleton, SectionSkeleton, Skeleton } from '@/components/ui/Skeleton';
+
+// Tracker and planner open on demand, so keep their code out of the first load.
+const TrackerSection = dynamic(
+  () => import('@/components/tracker/TrackerSection').then((m) => m.TrackerSection),
+  { loading: () => <SectionSkeleton rows={4} label="Loading daily tracker" /> },
+);
+const PlannerSection = dynamic(
+  () => import('@/components/planner/PlannerSection').then((m) => m.PlannerSection),
+  { loading: () => <SectionSkeleton rows={4} label="Loading monthly planner" /> },
+);
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -107,15 +117,11 @@ export default function DashboardPage() {
     return () => { cancelled = true; };
   }, [isAuthenticated, authLoading, router]);
 
-  if (authLoading) return <SignInPrompt pageName="your dashboard" returnTo="/dashboard" isLoading />;
+  if (authLoading) return <PageSkeleton variant="dashboard" label="Checking your sign-in" />;
   if (!isAuthenticated) return <SignInPrompt pageName="your dashboard" returnTo="/dashboard" />;
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand-secondary"></div>
-      </div>
-    );
+    return <PageSkeleton variant="dashboard" label="Loading your dashboard" />;
   }
 
   return (
@@ -216,7 +222,7 @@ export default function DashboardPage() {
                 <div>
                   <p className="text-sm text-brand-textSecondary">Current Streak</p>
                   <p className="text-2xl font-bold text-brand-primary">
-                    {analyticsLoading ? 'Loading…' : `${analytics?.currentStreak || 0} days`}
+                    {analyticsLoading ? <Skeleton className="h-7 w-20" /> : `${analytics?.currentStreak || 0} days`}
                   </p>
                 </div>
               </div>
@@ -234,7 +240,7 @@ export default function DashboardPage() {
                 <div>
                   <p className="text-sm text-brand-textSecondary">Average Score</p>
                   <p className="text-2xl font-bold text-brand-primary">
-                    {analyticsLoading ? 'Loading…' : `${(analytics?.averageScore || 0) * 100}%`}</p>
+                    {analyticsLoading ? <Skeleton className="h-7 w-16" /> : `${(analytics?.averageScore || 0) * 100}%`}</p>
                 </div>
               </div>
             </CardContent>
@@ -251,7 +257,7 @@ export default function DashboardPage() {
                 <div>
                   <p className="text-sm text-brand-textSecondary">Due for Revision</p>
                   <p className="text-2xl font-bold text-brand-primary">
-                    {analyticsLoading ? 'Loading…' : (analytics?.revisionProgress?.dueRevisions || 0)}
+                    {analyticsLoading ? <Skeleton className="h-7 w-12" /> : (analytics?.revisionProgress?.dueRevisions || 0)}
                   </p>
                 </div>
               </div>

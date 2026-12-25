@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/components/providers/AuthProvider';
@@ -9,8 +10,13 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Progress } from '@/components/ui/Progress';
 import api, { logQuestionGenerationError } from '@/lib/api';
-import { RevisionSchedule } from '@/components/revision/RevisionSchedule';
+import { PageSkeleton, SectionSkeleton } from '@/components/ui/Skeleton';
 import { cn } from '@/lib/utils';
+
+const RevisionSchedule = dynamic(
+  () => import('@/components/revision/RevisionSchedule').then((m) => m.RevisionSchedule),
+  { loading: () => <SectionSkeleton rows={2} className="mb-8" label="Loading revision plan" /> },
+);
 
 interface QuestionItem {
   id: string;
@@ -108,11 +114,9 @@ export default function TodaySessionPage() {
 
   const loadSession = useCallback(async () => {
     try {
+      // One request returns the full session with its questions and sections.
       const todayRes = await api.get('/sessions/today');
-      const { sessionId } = todayRes.data.data;
-
-      const detailRes = await api.get(`/sessions/${sessionId}`);
-      const detail: SessionDetail = detailRes.data.data;
+      const detail: SessionDetail = todayRes.data.data;
       setSession(detail);
       setError(null);
 
@@ -302,11 +306,7 @@ export default function TodaySessionPage() {
   };
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-brand-background">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand-secondary"></div>
-      </div>
-    );
+    return <PageSkeleton variant="session" label="Loading today’s session" />;
   }
 
   if (error && !session) {
