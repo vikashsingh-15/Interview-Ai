@@ -69,7 +69,7 @@ New uploads never use Render's local disk. Historical local files remain readabl
 
 Earlier project work removed JWT/BCRYPT/password/email settings, Redis, vector-search switches, Swagger credentials, feature flags, logging switches and dozens of provider-specific tuning variables. Logging remains internal for diagnosis. Upload validation, rate limits, AI timeout/retry and request-budget safety defaults remain in code.
 
-Google sign-in still needs a login session. One random cookie token is hashed in MongoDB; HttpOnly, Secure in production, SameSite=Lax and seven-day expiry are fixed. No JWT secret or refresh-token configuration. A temporary state cookie is used only during OAuth.
+Google sign-in still needs a login session. One random cookie token is hashed in MongoDB; HttpOnly, Secure in production, SameSite=Lax and 30-day expiry are fixed. No JWT secret or refresh-token configuration. A temporary state cookie is used only during OAuth.
 
 Optional advanced settings not needed for basic setup: AI_EMBEDDING_MODEL for approximate semantic duplicate detection and SERPAPI_KEY for paid search. Embeddings/search add provider costs; exact question exclusion works without embeddings.
 

@@ -37,7 +37,7 @@ test('both a key and a model are required for AI',()=>{
 test('JWT, email and configurable cookie flags are absent',()=>{
   expect(config).not.toHaveProperty('email');expect(config).not.toHaveProperty('features');
   expect(config.auth).not.toHaveProperty('jwtSecret');
-  expect(config.auth.cookieSameSite).toBe('lax');expect(config.auth.sessionDurationMs).toBe(7*86400000);
+  expect(config.auth.cookieSameSite).toBe('lax');expect(config.auth.sessionDurationMs).toBe(30*86400000);
 });
 
 describe('fallback provider',()=>{

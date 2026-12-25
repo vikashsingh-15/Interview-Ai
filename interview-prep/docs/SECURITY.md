@@ -12,7 +12,7 @@ This document describes the security architecture and best practices implemented
 - **Password requirements**: Minimum 8 characters, requires uppercase, lowercase, and number
 
 ### Session Management
-- **JWT Tokens**: Signed with secure secret, configurable expiration (default 7 days)
+- **Session tokens**: Random token stored hashed in MongoDB, 30-day expiry
 - **HTTP-only cookies**: Tokens stored in HTTP-only cookies (not accessible to JavaScript)
 - **Secure flag**: Cookies marked secure in production
 - **SameSite**: Set to Strict or Lax to prevent CSRF

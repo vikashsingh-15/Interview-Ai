@@ -55,6 +55,9 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        // Initialize the cookie store before the first page load so saved
+        // sign-in cookies are restored for that request.
+        CookieManager.getInstance().setAcceptCookie(true);
         buildLayout();
         configureWebView();
         connectivity = getSystemService(ConnectivityManager.class);
@@ -65,7 +68,8 @@ public final class MainActivity extends Activity {
         connectivity.registerDefaultNetworkCallback(networkCallback);
         if (state == null || webView.restoreState(state) == null) {
             String destination = widgetDestination(getIntent());
-            webView.loadUrl(BuildConfig.WEB_ORIGIN + (destination == null ? "/dashboard" : destination));
+            // Post the first load so the WebView can restore persisted cookies first.
+            webView.post(() -> webView.loadUrl(BuildConfig.WEB_ORIGIN + (destination == null ? "/dashboard" : destination)));
         }
         handleDeepLink(getIntent());
         onNetworkChanged();
@@ -170,6 +174,10 @@ public final class MainActivity extends Activity {
                 if (authRedirecting && url.startsWith(BuildConfig.WEB_ORIGIN + "/dashboard")) {
                     webView.clearHistory();
                     authRedirecting = false;
+                }
+                // Save the session cookie to disk right away after sign-in.
+                if (url.startsWith(BuildConfig.WEB_ORIGIN + "/dashboard") || url.startsWith(BuildConfig.WEB_ORIGIN + "/mobile-auth")) {
+                    CookieManager.getInstance().flush();
                 }
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {

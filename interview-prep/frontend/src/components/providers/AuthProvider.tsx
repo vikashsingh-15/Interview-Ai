@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import api from '@/lib/api';
 import { User } from '@/types';
 
@@ -14,47 +14,112 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+// The backend can answer slowly on the first request after it has been idle.
+// A slow or failed answer is not a sign-out, so wait longer before retrying.
+const AUTH_TIMEOUT_MS = 45000;
+const RETRY_DELAYS_MS = [1500, 3000, 5000, 10000, 15000, 20000];
+const REVALIDATE_AFTER_MS = 30000;
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const alive = useRef(true);
+  const inFlight = useRef(false);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const attempts = useRef(0);
+  const lastCheck = useRef(0);
 
-  // Fetch current user on mount
-  useEffect(() => {
-    const fetchUser = async () => {
-      try {
-        const response = await api.get('/auth/me', { timeout: 15000 });
-        setUser(response.data.data);
-      } catch (error) {
-        // Not authenticated or session expired
-        setUser(null);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchUser();
+  const clearRetry = useCallback(() => {
+    if (retryTimer.current) {
+      clearTimeout(retryTimer.current);
+      retryTimer.current = null;
+    }
   }, []);
+
+  // Only HTTP 401 means the session is missing or expired. Timeouts, network
+  // errors and server-startup responses keep the user signed in.
+  const checkSession = useCallback(async (): Promise<'authenticated' | 'signed-out' | 'unavailable'> => {
+    try {
+      const response = await api.get('/auth/me', { timeout: AUTH_TIMEOUT_MS });
+      if (!alive.current) return 'authenticated';
+      setUser(response.data.data);
+      setIsLoading(false);
+      lastCheck.current = Date.now();
+      return 'authenticated';
+    } catch (error: any) {
+      if (error?.response?.status === 401) {
+        if (alive.current) {
+          setUser(null);
+          setIsLoading(false);
+          lastCheck.current = Date.now();
+        }
+        return 'signed-out';
+      }
+      return 'unavailable';
+    }
+  }, []);
+
+  const checkWithRetry = useCallback(() => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    void (async () => {
+      const result = await checkSession();
+      inFlight.current = false;
+      if (!alive.current) return;
+      if (result !== 'unavailable') {
+        attempts.current = 0;
+        return;
+      }
+      const delay = RETRY_DELAYS_MS[Math.min(attempts.current, RETRY_DELAYS_MS.length - 1)];
+      attempts.current += 1;
+      clearRetry();
+      retryTimer.current = setTimeout(() => { if (alive.current) checkWithRetry(); }, delay);
+    })();
+  }, [checkSession, clearRetry]);
+
+  // Fetch current user on mount and retry while the server is unreachable.
+  useEffect(() => {
+    alive.current = true;
+    checkWithRetry();
+
+    // Re-check when the tab or app becomes visible again so a temporary
+    // failure (or a session change elsewhere) recovers on its own.
+    const revalidate = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (retryTimer.current) return;
+      if (Date.now() - lastCheck.current < REVALIDATE_AFTER_MS) return;
+      checkWithRetry();
+    };
+    window.addEventListener('focus', revalidate);
+    window.addEventListener('pageshow', revalidate);
+    document.addEventListener('visibilitychange', revalidate);
+
+    return () => {
+      alive.current = false;
+      clearRetry();
+      window.removeEventListener('focus', revalidate);
+      window.removeEventListener('pageshow', revalidate);
+      document.removeEventListener('visibilitychange', revalidate);
+    };
+  }, [checkWithRetry, clearRetry]);
 
   // Logout
   const logout = useCallback(async () => {
+    clearRetry();
     try {
       await api.post('/auth/logout');
     } catch (error) {
       console.error('Logout error:', error);
     } finally {
       setUser(null);
+      lastCheck.current = Date.now();
     }
-  }, []);
+  }, [clearRetry]);
 
-  // Refresh user data
+  // Refresh user data. Keeps the current user on a temporary failure.
   const refreshUser = useCallback(async () => {
-    try {
-      const response = await api.get('/auth/me', { timeout: 15000 });
-      setUser(response.data.data);
-    } catch (error) {
-      setUser(null);
-    }
-  }, []);
+    await checkSession();
+  }, [checkSession]);
 
   const value = {
     user,

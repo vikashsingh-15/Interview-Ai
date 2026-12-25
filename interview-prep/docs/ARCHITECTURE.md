@@ -4,7 +4,7 @@ One Next.js frontend, one Express API and MongoDB. No Redis, Docker, queue or se
 
 Both apps load the sole private root .env locally. Production uses Vercel/Render dashboard settings. Vercel forwards same-origin /api requests to Render; the browser sees its own frontend domain.
 
-Google OAuth identifies users. Render verifies state, nonce, PKCE and the signed Google identity, then creates a random token whose hash is stored in MongoDB. One HttpOnly cookie remembers the session for seven days. Every protected request checks expiry/revocation and user ownership. No password authentication, application JWTs, refresh tokens or email delivery.
+Google OAuth identifies users. Render verifies state, nonce, PKCE and the signed Google identity, then creates a random token whose hash is stored in MongoDB. One HttpOnly cookie remembers the session for 30 days, until the user signs out or the session expires. Every protected request checks expiry/revocation and user ownership. No password authentication, application JWTs, refresh tokens or email delivery.
 
 All AI consumers use provider-neutral settings and a shared OpenAI-compatible transport: OpenRouter, Gemini, OpenAI or custom compatible endpoint. Structured outputs are validated with Zod; bad output is rejected. Model/provider provenance and a bounded usage budget are retained. Schema validation is not factual verification.
 

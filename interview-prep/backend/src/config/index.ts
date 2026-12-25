@@ -20,7 +20,7 @@ export const config = {
     cookieName: 'interview_prep_session',
     cookieSecure: env === 'production',
     cookieSameSite: 'lax' as const,
-    sessionDurationMs: 7 * 86400000,
+    sessionDurationMs: 30 * 86400000,
   },
   google: {
     clientId: process.env.GOOGLE_CLIENT_ID || '',

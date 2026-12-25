@@ -12,7 +12,7 @@ export function LoginForm() {
     const controller=new AbortController();
     setReady(false);setFailed(false);setMessage('Checking Google sign-in...');
     const loginFailed=new URLSearchParams(window.location.search).has('error');
-    api.get('/auth/providers',{timeout:15000,signal:controller.signal}).then(r=>{
+    api.get('/auth/providers',{timeout:45000,signal:controller.signal}).then(r=>{
       if(!active)return;
       setReady(Boolean(r.data.data.google));
       if(!r.data.data.google){setMessage('Google sign-in is currently unavailable. Please try again later.');setFailed(true);}

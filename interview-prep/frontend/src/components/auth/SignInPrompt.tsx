@@ -5,8 +5,9 @@ import Link from 'next/link';
 export function SignInPrompt({ pageName, returnTo, isLoading = false }: { pageName: string; returnTo: string; isLoading?: boolean }) {
   if (isLoading) {
     return (
-      <main className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-brand-background" role="status" aria-label="Checking your sign-in">
+      <main className="flex min-h-[calc(100vh-4rem)] flex-col items-center justify-center gap-4 bg-brand-background" role="status" aria-label="Checking your sign-in">
         <div className="h-10 w-10 animate-spin rounded-full border-b-2 border-brand-secondary" />
+        <p className="text-sm text-brand-textSecondary">Checking your sign-in…</p>
       </main>
     );
   }
