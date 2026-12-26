@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
@@ -112,6 +112,13 @@ export default function TodaySessionPage() {
     }
   }, [isAuthenticated, authLoading]);
 
+  // Remember the question the user is reading, so the refresh while more
+  // questions are generating does not jump back to the first unanswered one.
+  const currentQuestionIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    currentQuestionIdRef.current = questions[currentIndex]?.id ?? null;
+  }, [questions, currentIndex]);
+
   const loadSession = useCallback(async () => {
     try {
       // One request returns the full session with its questions and sections.
@@ -129,16 +136,26 @@ export default function TodaySessionPage() {
       flat.sort((a, b) => a.order - b.order);
       setQuestions(flat);
 
-      const requestedQuestionId = new URLSearchParams(window.location.search).get('questionId');
+      // Keep the open question across refreshes. The URL question link is read
+      // only on the first load, when no question is open yet.
+      const openQuestionId = currentQuestionIdRef.current;
+      const openQuestionIndex = openQuestionId
+        ? flat.findIndex((question) => question.id === openQuestionId)
+        : -1;
+      const requestedQuestionId = openQuestionId
+        ? null
+        : new URLSearchParams(window.location.search).get('questionId');
       const requestedQuestionIndex = requestedQuestionId
         ? flat.findIndex((question) => question.id === requestedQuestionId)
         : -1;
       const firstUnanswered = flat.findIndex((q) => !['answered', 'reviewed', 'skipped'].includes(q.status));
       // Stay on a real question even when everything is done: the navigation
       // controls and dots must keep working instead of the card vanishing.
-      setCurrentIndex(requestedQuestionIndex >= 0
-        ? requestedQuestionIndex
-        : firstUnanswered === -1 ? Math.max(flat.length - 1, 0) : firstUnanswered);
+      setCurrentIndex(openQuestionIndex >= 0
+        ? openQuestionIndex
+        : requestedQuestionIndex >= 0
+          ? requestedQuestionIndex
+          : firstUnanswered === -1 ? Math.max(flat.length - 1, 0) : firstUnanswered);
       return detail;
     } catch (err: any) {
       setError(err?.response?.data?.message || 'Failed to load today\u2019s session');
@@ -274,19 +291,17 @@ export default function TodaySessionPage() {
   const retryQuestionGeneration = async () => {
     if (!session || retryingQuestions) return;
     setRetryingQuestions(true);
-    setIsLoading(true);
     setError(null);
     try {
-      await api.post('/sessions/generate', { retryEmpty: true });
+      // Generation runs in the background. loadSession shows the generating
+      // state and the poll below picks up the questions when they are ready.
+      await api.post('/sessions/generate', { retryEmpty: true, background: true });
       await loadSession();
     } catch (err: any) {
-      // A proxy may time out while the backend is still generating. Read its
-      // current state instead of retaining an old provider's error message.
       const latest = await loadSession();
       if (!latest || latest.generationState === 'failed') {
         setError(latest?.generationMessage || err?.response?.data?.error?.message || err?.response?.data?.message || 'Could not retrieve generation status. Refresh to check again.');
       }
-      setIsLoading(false);
     } finally {
       setRetryingQuestions(false);
     }
@@ -364,10 +379,12 @@ export default function TodaySessionPage() {
           <Card>
             <CardContent className="p-10 text-center">
               <h1 className="text-2xl font-bold text-brand-primary">
-                {generating ? 'Generating questions' : 'No questions generated yet'}
+                {generating ? 'Generating your questions' : 'No questions generated yet'}
               </h1>
               <p className="mt-2 text-brand-textSecondary">
-                {session?.generationMessage || 'This session does not have any questions yet. Check your AI provider settings, then retry.'}
+                {generating
+                  ? 'AI is creating your questions for today. This usually takes less than a minute. This page updates automatically when they are ready.'
+                  : session?.generationMessage || 'This session does not have any questions yet. Check your AI provider settings, then retry.'}
               </p>
               {error && error !== session?.generationMessage && (
                 <p role="alert" className="mt-4 text-sm text-red-600">{error}</p>
@@ -447,6 +464,12 @@ export default function TodaySessionPage() {
              </div>
            )}
         </div>
+
+        {session?.generationState === 'generating' && (
+          <div role="status" className="mb-4 rounded-lg border border-brand-border bg-white p-4 text-sm text-brand-textSecondary">
+            More questions are still being generated for today. This page updates automatically when they are ready.
+          </div>
+        )}
 
         {/* Spaced revision plan: due +1/+7/+14/+30 day buckets with reveal answers */}
         <RevisionSchedule />

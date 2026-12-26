@@ -24,6 +24,53 @@ import { seedSystemDesignQuestions } from '../../src/scripts/seed-system-design-
 import * as structuredAiModule from '../../src/common/services/structured-ai';
 
 jest.setTimeout(120000);
+// Tests run without live AI. Coding questions come only from AI, so coding
+// tests stub the AI response; everything else is stored in the base config.
+const baseAiConfig = { apiKey: config.ai.apiKey, model: config.ai.model };
+const codingProblemFixtures = [
+  {
+    question: 'Longest substring without repeating characters',
+    description: 'Given a string s, find the length of the longest substring that contains no repeated characters. Explain the sliding window invariant and return only the maximum length.',
+    pattern: 'sliding window', concepts: ['sliding window', 'hash map'], difficulty: 'MEDIUM',
+    constraints: ['0 <= s.length <= 50000'], examples: [{ input: 'abcabcbb', output: '3' }],
+    starterCode: 'function lengthOfLongestSubstring(s) {}',
+    complexityTime: 'O(n)', complexitySpace: 'O(min(n, alphabet))',
+    detailedAnswer: 'Track the left edge of the current window and the last index of every seen character. When a character repeats inside the window, move left to one position after its previous index. The window then holds only distinct characters, and its width is a candidate answer. Each character enters and leaves the window once, so the scan is linear. The map stores at most one entry per distinct character, so space is bounded by the alphabet or n.',
+    estimatedAnswerTimeSeconds: 900,
+  },
+  {
+    question: 'Merge k sorted linked lists into one sorted linked list',
+    description: 'Given k sorted linked lists, merge them into one sorted linked list and return its head. Describe how a min-heap keeps the next smallest node available without comparing every list at each step.',
+    pattern: 'heap', concepts: ['heap', 'linked list'], difficulty: 'MEDIUM',
+    constraints: ['0 <= k <= 10000', 'Total nodes <= 10000'],
+    examples: [{ input: '[[1,4,5],[1,3,4],[2,6]]', output: '[1,1,2,3,4,4,5,6]' }],
+    starterCode: 'function mergeKLists(lists) {}',
+    complexityTime: 'O(N log k)', complexitySpace: 'O(k)',
+    detailedAnswer: 'Put the head of every non-empty list into a min-heap keyed by node value. Repeatedly pop the smallest node, append it to the result, and push the successor of that node when it exists. The heap always holds at most k nodes, so each pop and push costs log k and the total work is O(N log k) for N nodes. Space is O(k) for the heap plus the output list.',
+    estimatedAnswerTimeSeconds: 900,
+  },
+  {
+    question: 'Lowest common ancestor of two nodes in a binary tree',
+    description: 'Given the root of a binary tree and two nodes p and q, return their lowest common ancestor. Explain how a single post-order traversal decides which subtree contains both nodes.',
+    pattern: 'tree traversal', concepts: ['tree', 'recursion'], difficulty: 'MEDIUM',
+    constraints: ['The number of nodes is between 2 and 100000'], examples: [{ input: 'root = [3,5,1,6,2,0,8], p = 5, q = 1', output: '3' }],
+    starterCode: 'function lowestCommonAncestor(root, p, q) {}',
+    complexityTime: 'O(n)', complexitySpace: 'O(h)',
+    detailedAnswer: 'Return the node itself when it matches p or q, and return null for an empty subtree. Recurse into the left and right children. When both calls return a node, the current node is the lowest common ancestor because p and q sit in different subtrees. When only one call returns a node, pass it up to the parent. Every node is visited once, so time is O(n) and recursion depth is O(h) for tree height h.',
+    estimatedAnswerTimeSeconds: 900,
+  },
+];
+function stubCodingAI(problems = codingProblemFixtures) {
+  config.ai.apiKey = 'fixture-key';
+  config.ai.model = 'fixture-model';
+  return jest.spyOn(structuredAiModule, 'structuredAIMeta').mockImplementation(async (input: any) => {
+    if (input?.purpose !== 'personalized-coding') throw new Error('Unexpected AI call in offline test');
+    return {
+      provider: config.ai.provider, model: config.ai.model, fallbackUsed: false,
+      result: { problems },
+    } as any;
+  });
+}
 let db:MongoMemoryServer;
 const a=request.agent(app),b=request.agent(app);
 let userId:string,versionId:string,sessionId:string,mappingId:string;
@@ -177,7 +224,9 @@ test('dashboard practice streak requires a submitted answer, not a calendar entr
 async function onboard(agent:any,email:string,skill:string,projectName:string) {
   const user=await User.create({email,name:'Candidate',googleId:'fixture-'+email,isEmailVerified:true});
   agent.set('Cookie',config.auth.cookieName+'='+await createSession(String(user._id)));
-  const upload=await agent.post('/api/resume/upload').attach('file',await docxResume('Candidate resume with '+skill+' professional experience and real contact details.'),{filename:'resume.docx',contentType:mime});
+  // Local (no-AI) extraction only reads skills after a word like "with".
+  // End that phrase at a period so the extracted skill is exactly the topic.
+  const upload=await agent.post('/api/resume/upload').attach('file',await docxResume('Candidate resume with '+skill+'. Real professional experience and contact details.'),{filename:'resume.docx',contentType:mime});
   expect(upload.status).toBe(201);
   const version=upload.body.data.resumeVersion.id;
   expect((await agent.post('/api/resume/parse/'+version)).status).toBe(200);
@@ -197,6 +246,11 @@ beforeAll(async()=>{
   db=await MongoMemoryServer.create();
   await mongoose.connect(db.getUri());
   await Promise.all(Object.values(mongoose.models).map(model=>model.init()));
+});
+afterEach(()=>{
+  jest.restoreAllMocks();
+  config.ai.apiKey = baseAiConfig.apiKey;
+  config.ai.model = baseAiConfig.model;
 });
 afterAll(async()=>{
   await mongoose.disconnect();if(db)await db.stop();
@@ -260,7 +314,7 @@ test('review uses active resume and assigns unique IDs to newly added projects a
   const firstVersion=first.body.data.resumeVersion.id;
   expect((await agent.post('/api/resume/parse/'+firstVersion)).status).toBe(200);
   const second=await agent.post('/api/resume/upload').field('name','Second').field('createNew','true')
-    .attach('file',await docxResume('Second resume contains React and engineering background.'),{filename:'second.docx',contentType:mime});
+    .attach('file',await docxResume('Second resume with React. Real engineering background and shipped systems.'),{filename:'second.docx',contentType:mime});
   const secondVersion=second.body.data.resumeVersion.id;
   expect((await agent.post('/api/resume/parse/'+secondVersion)).status).toBe(200);
   const firstFacts=await ResumeProfile.findOne({userId:user._id,resumeVersionId:firstVersion});
@@ -445,6 +499,8 @@ test('all four configured sections generate, and regenerated questions reach the
   // system design and project settings were silently ignored.
   const agent=request.agent(app);
   const {userId:tid}=await onboard(agent,'d@example.test','Rust','Ledger Service');
+  // Coding questions come only from AI now; stub two valid problems for this test.
+  stubCodingAI(codingProblemFixtures.slice(0, 2));
   // Seed bank questions per section type so no AI is required in tests. These
   // must be genuinely distinct: near-duplicate wording is (correctly) deduped.
   const bank:[string,string,boolean,string[]][] = [
@@ -533,13 +589,14 @@ test('all four configured sections generate, and regenerated questions reach the
 });
 
 test('a coding section that cannot reach its quota reports why instead of dropping it silently',async()=>{
-  // Regression: the coding section drew only from the curated CodingProblem
-  // bank. With that bank unseeded it produced zero questions and the day just
-  // looked short, which is how questions appeared to be "cut for some reason".
+  // Regression: a coding section that cannot fill its quota used to leave no
+  // explanation. Coding questions come only from AI; the shortfall must be
+  // explained through the session notes.
   const agent=request.agent(app);
   await onboard(agent,'e@example.test','Go','Queue Service');
-  // Fewer curated problems exist than requested, and AI is disabled in tests, so
-  // the shortfall is real and must be explained through the API.
+  // AI returns fewer problems than requested, so the shortfall is real and
+  // must be explained through the API.
+  stubCodingAI(codingProblemFixtures.slice(0, 3));
   expect((await agent.put('/api/profile/preferences')
     .send({dailyQuestions:1,codingCount:10,systemDesignCount:0,projectQuestions:0})).status).toBe(200);
   expect((await agent.post('/api/sessions/generate')).status).toBe(200);

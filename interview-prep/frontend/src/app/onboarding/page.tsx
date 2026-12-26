@@ -179,8 +179,10 @@ export default function OnboardingPage() {
         interviewDate:date?new Date(date+'T12:00:00Z').toISOString():undefined,
       };
       await api.post('/profile/onboarding',onboardingPayload);
-      setMessage('Profile and curriculum saved. Preparing your first session…');
-      await api.post('/sessions/generate');
+      setMessage('Profile and curriculum saved. Starting your first session…');
+      // Start generation in the background so the Today page opens at once
+      // with a generating state and picks up the questions when they are ready.
+      await api.post('/sessions/generate', { background: true });
       router.push('/sessions/today');
     });
   }

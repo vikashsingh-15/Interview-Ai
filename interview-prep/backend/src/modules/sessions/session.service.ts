@@ -21,6 +21,10 @@ import {
   EvaluationResult,
 } from '../evaluation/answer-evaluation';
 
+// A generation lease older than this is treated as abandoned (for example, the
+// server restarted while the AI was working) and may be taken over.
+const GENERATION_STALE_MS = 10 * 60 * 1000;
+
 const SESSION_TYPE_TO_CALENDAR: Record<string, string> = {
   technical: 'technical', system_design: 'system_design', coding: 'coding',
   project: 'project', revision: 'revision', mock_interview: 'mock_interview',
@@ -112,8 +116,16 @@ export async function syncSessionToCalendar(
 
 // Session generation service
 export const sessionService = {
-  // Generate daily session for a user
-  async generateDailySession(userId: string, date: Date = new Date(), options: { retryEmpty?: boolean } = {}): Promise<any> {
+  /**
+   * Reserve today's session and claim the generation lease. This part only
+   * reads and writes the database, so it is fast. When a job is returned, the
+   * caller must run it (wait for it, or run it in the background).
+   */
+  async reserveDailySessionGeneration(
+    userId: string,
+    date: Date = new Date(),
+    options: { retryEmpty?: boolean } = {},
+  ): Promise<{ session: any; job?: { owner: string; profile: any; skillGraph: any; dueRevisions: any[] } }> {
     if (Number.isNaN(date.getTime())) throw new ConflictError('Invalid session date');
     const sessionDate = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
     const owner = randomUUID();
@@ -122,7 +134,7 @@ export const sessionService = {
       const canRetryEmpty = options.retryEmpty === true && existingSession.totalQuestions === 0 &&
         (existingSession.completedQuestions || 0) === 0 &&
         !(await SessionQuestion.exists({ sessionId: existingSession._id }));
-      if (!canRetryEmpty) return existingSession;
+      if (!canRetryEmpty) return { session: existingSession };
 
       existingSession = await DailySession.findOneAndUpdate({
         _id: existingSession._id,
@@ -160,6 +172,7 @@ export const sessionService = {
         existingSession = await DailySession.create({
           userId, sessionDate, userDayNumber: dayNumber, status:'pending',
           generationState:'generating', generationOwner:owner, generationStartedAt:new Date(),
+          generationMessage:'Generating today\u2019s questions',
           revisionsDue:dueRevisions.length,
           interviewProfileSnapshot: {
             experienceLevel:interviewProfile.targetLevel || interviewProfile.experienceLevel,
@@ -177,9 +190,29 @@ export const sessionService = {
     const session = existingSession.generationOwner === owner ? existingSession :
       await DailySession.findOneAndUpdate({
         _id:existingSession._id,
-        $or:[{ generationState:'failed' },{ generationStartedAt:{ $lt:new Date(Date.now()-10*60000) } }],
+        $or:[{ generationState:'failed' },{ generationStartedAt:{ $lt:new Date(Date.now()-GENERATION_STALE_MS) } }],
       }, { generationState:'generating', generationOwner:owner, generationStartedAt:new Date() }, { new:true });
-    if (!session) throw new ConflictError('Session generation is already in progress. Reload shortly.');
+    if (!session) {
+      // Another request already holds an active lease. Return its session as-is
+      // so the caller can show the generating state instead of an error.
+      const current = await DailySession.findById(existingSession._id);
+      if (current?.generationState === 'generating') return { session: current };
+      throw new ConflictError('Session generation is already in progress. Reload shortly.');
+    }
+    return { session, job: { owner, profile: interviewProfile, skillGraph, dueRevisions } };
+  },
+
+  /** Run the slow AI generation for a reserved session. */
+  async runDailySessionGeneration(
+    session: any,
+    owner: string,
+    userId: string,
+    date: Date,
+    interviewProfile: any,
+    skillGraph: any,
+    dueRevisions: any[],
+  ): Promise<any> {
+    const dayNumber = session.userDayNumber;
     try {
     // Generate sections based on user preferences
     const sections = await this.generateSections(
@@ -198,10 +231,11 @@ export const sessionService = {
     session.generationMessage = session.totalQuestions === 0
       ? 'No questions were generated. Check your AI provider settings or add available topics, then retry.'
       : sections.some(s=>s.notes) ? 'Some sections contain fewer questions; no repeats were inserted.' : undefined;
-    await DailySession.updateOne({ _id:session._id, generationOwner:owner }, { $set:{
-      sections, totalQuestions:session.totalQuestions, generationState:'completed',
-      generationMessage:session.generationMessage,
-    } });
+    // Clear the "generating" message on success so it never lingers.
+    const update: any = { $set: { sections, totalQuestions:session.totalQuestions, generationState:'completed' } };
+    if (session.generationMessage) update.$set.generationMessage = session.generationMessage;
+    else update.$unset = { generationMessage: 1 };
+    await DailySession.updateOne({ _id:session._id, generationOwner:owner }, update);
 
     // Attach every question to the calendar for spaced revision (idempotent).
     await syncSessionToCalendar(userId, session._id, session.sessionDate || date);
@@ -222,6 +256,34 @@ export const sessionService = {
       });
       throw error;
     }
+  },
+
+  // Generate daily session for a user and wait for the result
+  async generateDailySession(userId: string, date: Date = new Date(), options: { retryEmpty?: boolean } = {}): Promise<any> {
+    const reserved = await this.reserveDailySessionGeneration(userId, date, options);
+    if (!reserved.job) return reserved.session;
+    return this.runDailySessionGeneration(reserved.session, reserved.job.owner, userId, date,
+      reserved.job.profile, reserved.job.skillGraph, reserved.job.dueRevisions);
+  },
+
+  /**
+   * Start daily session generation without waiting for the AI. The session is
+   * saved at once with generationState 'generating', so the API answers fast
+   * and the pages can show a generating state and poll for the result.
+   */
+  async startDailySessionGeneration(userId: string, date: Date = new Date(), options: { retryEmpty?: boolean } = {}): Promise<any> {
+    const reserved = await this.reserveDailySessionGeneration(userId, date, options);
+    if (!reserved.job) return reserved.session;
+    const job = reserved.job;
+    // Errors are saved on the session by runDailySessionGeneration.
+    void this.runDailySessionGeneration(reserved.session, job.owner, userId, date,
+      job.profile, job.skillGraph, job.dueRevisions)
+      .catch((error) => {
+        logger.error('Background session generation failed', {
+          userId, sessionId: String(reserved.session._id), error: (error as Error).message,
+        });
+      });
+    return reserved.session;
   },
 
   // Calculate user day number

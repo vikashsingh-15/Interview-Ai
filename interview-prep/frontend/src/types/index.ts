@@ -215,6 +215,8 @@ export interface Session {
   sessionDate: string;
   userDayNumber: number;
   status: 'pending' | 'in_progress' | 'completed' | 'paused' | 'skipped';
+  generationState?: 'generating' | 'completed' | 'failed';
+  generationMessage?: string;
   startedAt?: string;
   completedAt?: string;
   totalTimeSeconds?: number;

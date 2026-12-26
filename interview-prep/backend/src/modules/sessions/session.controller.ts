@@ -7,6 +7,16 @@ import mongoose from 'mongoose';
 
 const router = Router();
 
+// Same as the generation lease in the service: a 'generating' session older
+// than this lost its worker (for example, the server restarted).
+const GENERATION_STALE_MS = 10 * 60 * 1000;
+
+function isStaleGeneration(session: any): boolean {
+  if (session?.generationState !== 'generating') return false;
+  const startedAt = session.generationStartedAt ? new Date(session.generationStartedAt).getTime() : 0;
+  return !startedAt || Date.now() - startedAt > GENERATION_STALE_MS;
+}
+
 // Generate today's session
 router.post(
   '/generate',
@@ -17,10 +27,14 @@ router.post(
     }
 
     const date = new Date(req.body.date || Date.now());
+    const options = { retryEmpty: req.body?.retryEmpty === true };
+    const background = req.body?.background === true;
 
-    const session = await sessionService.generateDailySession(req.user.id, date, {
-      retryEmpty: req.body?.retryEmpty === true,
-    });
+    // With background: true the request returns at once in the 'generating'
+    // state; the pages poll GET /sessions/today until the questions are ready.
+    const session = background
+      ? await sessionService.startDailySessionGeneration(req.user.id, date, options)
+      : await sessionService.generateDailySession(req.user.id, date, options);
 
     res.json({
       success: true,
@@ -42,7 +56,7 @@ router.post(
           topic: section.topic,
         })),
       },
-      message: 'Session generated successfully',
+      message: background ? 'Question generation started' : 'Session generated successfully',
     });
   })
 );
@@ -58,9 +72,11 @@ router.get(
 
     let session = await sessionService.getTodaysSession(req.user.id);
 
-    // If no session exists, generate one
-    if (!session) {
-      await sessionService.generateDailySession(req.user.id);
+    // Start the first session of the day in the background and answer at once
+    // with generationState 'generating'. The page polls this endpoint until
+    // the questions are ready. Also restart a generation left stale.
+    if (!session || isStaleGeneration(session)) {
+      await sessionService.startDailySessionGeneration(req.user.id);
       session = await sessionService.getTodaysSession(req.user.id);
     }
 

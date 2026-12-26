@@ -37,6 +37,7 @@ export default function DashboardPage() {
   const [analyticsLoading, setAnalyticsLoading] = useState(true);
   const [dashboardError, setDashboardError] = useState<string | null>(null);
   const [regenerating, setRegenerating] = useState(false);
+  const [retryingGeneration, setRetryingGeneration] = useState(false);
   const [regenNote, setRegenNote] = useState<string | null>(null);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   const [dashboardPanels, setDashboardPanels] = useState({ today: true, tracker: true, planner: false });
@@ -48,8 +49,28 @@ export default function DashboardPage() {
     setDashboardPanels((current) => ({ ...current, [panel]: !current[panel] }));
   };
 
+  const generating = session?.generationState === 'generating';
+
+  const retryGeneration = async () => {
+    if (retryingGeneration) return;
+    setRetryingGeneration(true);
+    setSessionError(null);
+    try {
+      // Start again in the background; the page shows the generating state and
+      // polls until the questions are ready.
+      await api.post('/sessions/generate', { background: true });
+      const sessionRes = await api.get('/sessions/today');
+      setSession(sessionRes.data.data);
+    } catch (error: any) {
+      setSessionError(error?.response?.data?.error?.message || error?.response?.data?.message
+        || 'Could not start question generation. Try again in a moment.');
+    } finally {
+      setRetryingGeneration(false);
+    }
+  };
+
   const regenerateToday = async () => {
-    if (regenerating || sessionLoading) return;
+    if (regenerating || sessionLoading || generating) return;
     setRegenerating(true);
     setRegenNote(null);
     setSessionError(null);
@@ -117,6 +138,19 @@ export default function DashboardPage() {
     return () => { cancelled = true; };
   }, [isAuthenticated, authLoading, router]);
 
+  // The first visit of the day returns at once in the 'generating' state.
+  // Poll until the questions are ready, then the page shows them without a reload.
+  useEffect(() => {
+    if (!generating) return;
+    let cancelled = false;
+    const timer = setInterval(() => {
+      api.get('/sessions/today')
+        .then((response) => { if (!cancelled) setSession(response.data.data); })
+        .catch((error) => { console.error("Failed to refresh today's session:", error); });
+    }, 5000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [generating]);
+
   if (authLoading) return <PageSkeleton variant="dashboard" label="Checking your sign-in" />;
   if (!isAuthenticated) return <SignInPrompt pageName="your dashboard" returnTo="/dashboard" />;
 
@@ -145,7 +179,7 @@ export default function DashboardPage() {
               <Button
                 variant="secondary"
                 onClick={regenerateToday}
-                disabled={regenerating || sessionLoading}
+                disabled={regenerating || sessionLoading || generating}
                 title="Replace today's unanswered questions with a fresh set built from your current settings. Answered and skipped questions are kept."
               >
                 {regenerating ? 'Generating fresh set…' : 'Generate fresh questions'}
@@ -183,7 +217,7 @@ export default function DashboardPage() {
                 <div>
                   <p className="text-sm text-brand-textSecondary">Today&apos;s Progress</p>
                   <p className="text-2xl font-bold text-brand-primary">
-                    {sessionLoading ? 'Preparing…' : `${session?.completedQuestions ?? 0} / ${session?.totalQuestions ?? 0} reviewed`}
+                    {sessionLoading ? 'Preparing…' : generating ? 'Generating…' : `${session?.completedQuestions ?? 0} / ${session?.totalQuestions ?? 0} reviewed`}
                   </p>
                 </div>
               </div>
@@ -195,7 +229,7 @@ export default function DashboardPage() {
               <div className="mt-4 flex items-center justify-between gap-2">
                 <button
                   onClick={regenerateToday}
-                  disabled={regenerating || sessionLoading}
+                  disabled={regenerating || sessionLoading || generating}
                   title="Replace unanswered questions with a fresh set from your current settings. Answered and skipped questions stay."
                   className="inline-flex items-center px-3 py-1.5 text-sm font-medium rounded-lg border border-brand-border text-brand-text hover:bg-brand-primary/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
@@ -274,6 +308,22 @@ export default function DashboardPage() {
         <div hidden={!dashboardPanels.today} className="min-w-0">
         {sessionLoading && <p role="status" className="mb-6 text-sm text-brand-textSecondary">Preparing today’s questions. Your tracker and planner are ready below.</p>}
         {sessionError && <p role="alert" className="mb-6 text-sm text-red-600">{sessionError}</p>}
+        {generating && (
+          <p role="status" className="mb-6 rounded-lg border border-brand-border bg-white p-4 text-sm text-brand-textSecondary">
+            Generating today’s questions with AI. This usually takes less than a minute. This page updates automatically when they are ready.
+          </p>
+        )}
+        {session?.generationState === 'failed' && (
+          <div role="alert" className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4">
+            <p className="text-sm font-semibold text-red-700">Today’s questions could not be generated</p>
+            <p className="mt-1 text-sm text-red-600">
+              {session.generationMessage || 'Generation failed. Check your AI provider settings, then retry.'}
+            </p>
+            <Button className="mt-3" size="sm" onClick={retryGeneration} isLoading={retryingGeneration}>
+              Retry generation
+            </Button>
+          </div>
+        )}
         {/* Session Overview */}
         {session && (
           <div className="grid gap-6 lg:grid-cols-2 xl:grid-cols-4 mb-8">
