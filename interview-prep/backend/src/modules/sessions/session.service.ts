@@ -25,6 +25,12 @@ import {
 // server restarted while the AI was working) and may be taken over.
 const GENERATION_STALE_MS = 10 * 60 * 1000;
 
+export function isStaleGeneration(session: any): boolean {
+  if (session?.generationState !== 'generating') return false;
+  const startedAt = session.generationStartedAt ? new Date(session.generationStartedAt).getTime() : 0;
+  return !startedAt || Date.now() - startedAt > GENERATION_STALE_MS;
+}
+
 const SESSION_TYPE_TO_CALENDAR: Record<string, string> = {
   technical: 'technical', system_design: 'system_design', coding: 'coding',
   project: 'project', revision: 'revision', mock_interview: 'mock_interview',

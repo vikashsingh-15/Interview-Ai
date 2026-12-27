@@ -1,21 +1,11 @@
 import { Router } from 'express';
 import { authenticate, AuthenticatedRequest } from '../../common/middleware/auth';
 import { asyncHandler, NotFoundError } from '../../common/filters/error-filter';
-import { sessionService } from './session.service';
+import { sessionService, isStaleGeneration } from './session.service';
 import { DailySession } from './daily-session.model';
 import mongoose from 'mongoose';
 
 const router = Router();
-
-// Same as the generation lease in the service: a 'generating' session older
-// than this lost its worker (for example, the server restarted).
-const GENERATION_STALE_MS = 10 * 60 * 1000;
-
-function isStaleGeneration(session: any): boolean {
-  if (session?.generationState !== 'generating') return false;
-  const startedAt = session.generationStartedAt ? new Date(session.generationStartedAt).getTime() : 0;
-  return !startedAt || Date.now() - startedAt > GENERATION_STALE_MS;
-}
 
 // Generate today's session
 router.post(
