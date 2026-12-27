@@ -243,7 +243,7 @@ export interface SessionSection {
 export interface SessionQuestion {
   id: string;
   order: number;
-  status: 'pending' | 'presented' | 'answered' | 'skipped' | 'bookmarked' | 'flagged';
+  status: 'pending' | 'presented' | 'answered' | 'reviewed' | 'skipped' | 'bookmarked' | 'flagged';
   question: string;
   topic: string;
   subtopic: string;

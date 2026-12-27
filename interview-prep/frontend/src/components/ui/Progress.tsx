@@ -12,7 +12,8 @@ interface ProgressProps {
 
 const Progress = React.forwardRef<HTMLDivElement, ProgressProps>(
   ({ value, max = 100, size = "md", showLabel = false, variant = "default", className }, ref) => {
-    const percentage = Math.min(100, Math.max(0, (value / max) * 100))
+    // With no items (value 0, max 0) the bar must stay empty, not become NaN% (full width).
+    const percentage = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0
 
     const sizes = {
       sm: "h-1",

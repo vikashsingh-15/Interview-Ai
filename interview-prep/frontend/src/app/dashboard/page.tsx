@@ -25,6 +25,19 @@ const PlannerSection = dynamic(
   () => import('@/components/planner/PlannerSection').then((m) => m.PlannerSection),
   { loading: () => <SectionSkeleton rows={4} label="Loading monthly planner" /> },
 );
+const SectionQuestionsPanel = dynamic(
+  () => import('@/components/features/SectionQuestionsPanel').then((m) => m.SectionQuestionsPanel),
+  { loading: () => <SectionSkeleton rows={3} label="Loading category questions" /> },
+);
+
+type SectionType = 'technical' | 'system_design' | 'coding' | 'project';
+const COMPLETED_STATUSES: string[] = ['answered', 'reviewed', 'skipped'];
+const SECTION_CARDS: Array<{ type: SectionType; label: string; iconClass: string; iconPath: string }> = [
+  { type: 'technical', label: 'Technical', iconClass: 'text-brand-secondary', iconPath: 'M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4' },
+  { type: 'system_design', label: 'System Design', iconClass: 'text-pink-600', iconPath: 'M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z' },
+  { type: 'coding', label: 'Coding', iconClass: 'text-cyan-600', iconPath: 'M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4' },
+  { type: 'project', label: 'Project Interview', iconClass: 'text-indigo-600', iconPath: 'M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z' },
+];
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -40,6 +53,7 @@ export default function DashboardPage() {
   const [retryingGeneration, setRetryingGeneration] = useState(false);
   const [regenNote, setRegenNote] = useState<string | null>(null);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
+  const [openSection, setOpenSection] = useState<SectionType | null>(null);
   const [dashboardPanels, setDashboardPanels] = useState({ today: true, tracker: true, planner: false });
   const [mountedPanels, setMountedPanels] = useState({ tracker: false, planner: false });
   const togglePanel = (panel: keyof typeof dashboardPanels) => {
@@ -50,6 +64,48 @@ export default function DashboardPage() {
   };
 
   const generating = session?.generationState === 'generating';
+
+  const sectionsFor = (type: SectionType) =>
+    (session?.sections ?? []).filter((section) => section.type === type);
+
+  // Card values come from the same questions the panel shows, so a completed
+  // question updates the count, percentage and bar together.
+  const sectionGroups = (type: SectionType) => {
+    const sections = sectionsFor(type);
+    const questions = sections.flatMap((section) => section.questions ?? []);
+    const total = questions.length || sections.reduce((sum, section) => sum + (section.totalQuestions || 0), 0);
+    const completed = questions.length
+      ? questions.filter((q) => COMPLETED_STATUSES.includes(q.status)).length
+      : sections.reduce((sum, section) => sum + (section.completedQuestions || 0), 0);
+    const topics = [...new Set(sections
+      .map((section) => section.topic || section.questions?.[0]?.topic)
+      .filter((topic): topic is string => Boolean(topic)))];
+    return { total, completed, topics };
+  };
+
+  const handleQuestionCompleted = (sectionId: string, questionId: string, status: string) => {
+    setSession((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        sections: prev.sections.map((section) => {
+          if (section.id !== sectionId) return section;
+          const questions = section.questions.map((question) =>
+            question.id === questionId ? { ...question, status: status as typeof question.status } : question);
+          const completedQuestions = questions.filter((q) => COMPLETED_STATUSES.includes(q.status)).length;
+          return {
+            ...section,
+            questions,
+            completedQuestions,
+            status: completedQuestions >= section.totalQuestions && section.totalQuestions > 0 ? 'completed' : section.status,
+          };
+        }),
+      };
+    });
+    api.get('/sessions/today')
+      .then((response) => setSession(response.data.data))
+      .catch(() => undefined);
+  };
 
   const retryGeneration = async () => {
     if (retryingGeneration) return;
@@ -326,161 +382,64 @@ export default function DashboardPage() {
         )}
         {/* Session Overview */}
         {session && (
-          <div className="grid gap-6 lg:grid-cols-2 xl:grid-cols-4 mb-8">
-            {/* Technical Questions */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <svg className="w-5 h-5 text-brand-secondary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
-                  </svg>
-                  Technical
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {(() => {
-                  const technicalSection = session.sections?.find(s => s.type === 'technical');
-                  const completed = technicalSection?.completedQuestions || 0;
-                  const total = technicalSection?.totalQuestions || 0;
-                  return (
-                    <>
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-lg font-semibold text-brand-primary">
-                          {completed} / {total}
-                        </span>
-                        <span className="text-sm text-brand-textSecondary">
-                          {calculateProgress(completed, total)}%
-                        </span>
-                      </div>
-                      <Progress
-                        value={completed}
-                        max={total}
-                        variant={completed === total ? 'success' : 'default'}
-                      />
-                      {technicalSection?.topic && (
-                        <p className="mt-2 text-sm text-brand-textSecondary">
-                          Topic: {technicalSection.topic}
-                        </p>
-                      )}
-                    </>
-                  );
-                })()}
-              </CardContent>
-            </Card>
-
-            {/* System Design */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <svg className="w-5 h-5 text-pink-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z" />
-                  </svg>
-                  System Design
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {(() => {
-                  const sdSection = session.sections?.find(s => s.type === 'system_design');
-                  const completed = sdSection?.completedQuestions || 0;
-                  const total = sdSection?.totalQuestions || 0;
-                  return (
-                    <>
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-lg font-semibold text-brand-primary">
-                          {completed} / {total}
-                        </span>
-                        <span className="text-sm text-brand-textSecondary">
-                          {calculateProgress(completed, total)}%
-                        </span>
-                      </div>
-                      <Progress
-                        value={completed}
-                        max={total}
-                        variant={completed === total ? 'success' : 'default'}
-                      />
-                    </>
-                  );
-                })()}
-              </CardContent>
-            </Card>
-
-            {/* Coding */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <svg className="w-5 h-5 text-cyan-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
-                  </svg>
-                  Coding
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {(() => {
-                  const codingSection = session.sections?.find(s => s.type === 'coding');
-                  const completed = codingSection?.completedQuestions || 0;
-                  const total = codingSection?.totalQuestions || 0;
-                  return (
-                    <>
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-lg font-semibold text-brand-primary">
-                          {completed} / {total}
-                        </span>
-                        <span className="text-sm text-brand-textSecondary">
-                          {calculateProgress(completed, total)}%
-                        </span>
-                      </div>
-                      <Progress
-                        value={completed}
-                        max={total}
-                        variant={completed === total ? 'success' : 'default'}
-                      />
-                    </>
-                  );
-                })()}
-              </CardContent>
-            </Card>
-
-            {/* Project Interview */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <svg className="w-5 h-5 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-                  </svg>
-                  Project Interview
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {(() => {
-                  const projectSection = session.sections?.find(s => s.type === 'project');
-                  const completed = projectSection?.completedQuestions || 0;
-                  const total = projectSection?.totalQuestions || 0;
-                  return (
-                    <>
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-lg font-semibold text-brand-primary">
-                          {completed} / {total}
-                        </span>
-                        <span className="text-sm text-brand-textSecondary">
-                          {calculateProgress(completed, total)}%
-                        </span>
-                      </div>
-                      <Progress
-                        value={completed}
-                        max={total}
-                        variant={completed === total ? 'success' : 'default'}
-                      />
-                      {projectSection?.title && (
-                        <p className="mt-2 text-sm text-brand-textSecondary line-clamp-2">
-                          {projectSection.title}
-                        </p>
-                      )}
-                    </>
-                  );
-                })()}
-              </CardContent>
-            </Card>
-          </div>
+          <>
+            <div className="grid min-w-0 gap-6 lg:grid-cols-2 xl:grid-cols-4 mb-6">
+              {SECTION_CARDS.map((card) => {
+                const { total, completed, topics } = sectionGroups(card.type);
+                const percent = calculateProgress(completed, total);
+                const open = openSection === card.type;
+                return (
+                  <Card key={card.type} className={cn('transition-colors', open ? 'border-brand-secondary ring-2 ring-brand-secondary/30' : 'hover:border-brand-secondary/60')}>
+                    <button
+                      type="button"
+                      onClick={() => setOpenSection(open ? null : card.type)}
+                      aria-expanded={open}
+                      aria-controls={open ? 'section-questions-panel' : undefined}
+                      className="block w-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-secondary"
+                    >
+                      <CardHeader>
+                        <CardTitle className="flex items-center gap-2">
+                          <svg className={`w-5 h-5 ${card.iconClass}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={card.iconPath} />
+                          </svg>
+                          {card.label}
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-lg font-semibold text-brand-primary">
+                            {completed} / {total}
+                          </span>
+                          <span className="text-sm text-brand-textSecondary">{percent}%</span>
+                        </div>
+                        <Progress
+                          value={completed}
+                          max={Math.max(total, 1)}
+                          variant={total > 0 && completed >= total ? 'success' : 'default'}
+                        />
+                        {card.type === 'technical' && topics.length > 0 && (
+                          <p className="mt-2 text-sm text-brand-textSecondary">Topic: {topics.join(', ')}</p>
+                        )}
+                        {card.type === 'project' && topics.length > 0 && (
+                          <p className="mt-2 text-sm text-brand-textSecondary line-clamp-2">{topics.join(', ')}</p>
+                        )}
+                        <p className="mt-2 text-xs font-medium text-brand-secondary">{open ? 'Hide questions' : 'View questions'}</p>
+                      </CardContent>
+                    </button>
+                  </Card>
+                );
+              })}
+            </div>
+            {openSection && (
+              <SectionQuestionsPanel
+                title={SECTION_CARDS.find((card) => card.type === openSection)?.label || ''}
+                sections={sectionsFor(openSection)}
+                sessionId={session.sessionId}
+                onClose={() => setOpenSection(null)}
+                onQuestionCompleted={handleQuestionCompleted}
+              />
+            )}
+          </>
         )}
 
         </div>
@@ -561,7 +520,7 @@ export default function DashboardPage() {
 
                     <Progress
                       value={section.completedQuestions}
-                      max={section.totalQuestions}
+                      max={Math.max(section.totalQuestions, 1)}
                       variant={section.status === 'completed' ? 'success' : 'default'}
                     />
 
