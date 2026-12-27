@@ -609,3 +609,36 @@ export interface DailyRecord {
   sessionStatus?: string;
   notes?: string;
 }
+
+// Notes and saved questions (each item belongs to one user)
+export interface NoteItem {
+  id: string;
+  question: string;
+  answerHtml: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SavedQuestionSource {
+  kind: 'session' | 'question';
+  sessionId?: string;
+  questionId?: string;
+}
+
+export interface SavedQuestion {
+  id: string;
+  questionKey: string;
+  question: string;
+  topic?: string;
+  subtopic?: string;
+  difficulty?: string;
+  questionType?: string;
+  isCoding?: boolean;
+  isSystemDesign?: boolean;
+  isProjectInterview?: boolean;
+  questionId?: string;
+  source?: SavedQuestionSource;
+  answer?: unknown;
+  createdAt: string;
+  updatedAt: string;
+}

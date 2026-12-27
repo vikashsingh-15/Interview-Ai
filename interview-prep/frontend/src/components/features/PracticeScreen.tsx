@@ -11,6 +11,7 @@ import { PageSkeleton, Skeleton } from '@/components/ui/Skeleton';
 import api, { logQuestionGenerationError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { AnswerView, RevealedAnswer } from '@/components/features/AnswerView';
+import { SaveQuestionButton } from '@/components/features/SaveQuestionButton';
 import {
   PracticeConfigDialog,
   PracticeSelection,
@@ -496,6 +497,23 @@ export function PracticeScreen({ source, initialTopic }: { source?: { kind: 'pro
                   </span>
                 </div>
                 <CardTitle className="text-xl leading-relaxed">{current.question}</CardTitle>
+                <div className="mt-3">
+                  <SaveQuestionButton
+                    question={{
+                      question: current.question,
+                      topic: practice.topic,
+                      subtopic: current.subtopic,
+                      difficulty: current.difficulty,
+                      questionType: current.questionType,
+                      isCoding: current.isCoding,
+                      isSystemDesign: current.isSystemDesign,
+                      isProjectInterview: current.isProjectInterview,
+                      questionId: current.id,
+                      source: { kind: 'question', questionId: current.id },
+                      answer: revealed ?? undefined,
+                    }}
+                  />
+                </div>
               </CardHeader>
               <CardContent>
                 {/* Coding questions keep their full description visible. */}
@@ -727,6 +745,21 @@ export function PracticeScreen({ source, initialTopic }: { source?: { kind: 'pro
                     )}
 
                     <div className="mt-3">
+                      <div className="mb-2">
+                        <SaveQuestionButton
+                          question={{
+                            question: q.question,
+                            topic: q.topic,
+                            subtopic: q.subtopic,
+                            difficulty: q.difficulty,
+                            questionType: q.questionType,
+                            isCoding: q.isCoding,
+                            questionId: q._id,
+                            source: { kind: 'question', questionId: q._id },
+                            answer: answer ?? undefined,
+                          }}
+                        />
+                      </div>
                       {!answer ? (
                         <div className="flex flex-wrap gap-2">
                           <Button size="sm" isLoading={loading} onClick={() => revealTopicAnswer(q._id, false)}>
@@ -869,33 +902,46 @@ export function PracticeScreen({ source, initialTopic }: { source?: { kind: 'pro
                             )}
                           </div>
                           {h.questionId && (
-                            <div className="mt-2">
-                              {!answer ? (
-                                <div className="flex gap-2">
-                                  <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    isLoading={historyAnswerLoading === h.questionId}
-                                    onClick={() => revealHistoryAnswer(h.questionId, false)}
-                                  >
-                                    Show Interview Answer
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    isLoading={historyAnswerLoading === h.questionId}
-                                    onClick={() => revealHistoryAnswer(h.questionId, true)}
-                                  >
-                                    Generate Answer
-                                  </Button>
-                                </div>
-                              ) : (
-                                <AnswerView
-                                  answer={answer}
-                                  hint={{ difficulty: h.difficulty }}
-                                  className="mt-1"
-                                />
-                              )}
+                            <div className="mt-2 flex flex-wrap items-start gap-2">
+                              <SaveQuestionButton
+                                question={{
+                                  question: h.question,
+                                  topic: h.topic,
+                                  subtopic: h.subtopic,
+                                  difficulty: h.difficulty,
+                                  questionId: h.questionId,
+                                  source: { kind: 'question', questionId: h.questionId },
+                                  answer: answer ?? undefined,
+                                }}
+                              />
+                              <div className="min-w-0 flex-1">
+                                {!answer ? (
+                                  <div className="flex flex-wrap gap-2">
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      isLoading={historyAnswerLoading === h.questionId}
+                                      onClick={() => revealHistoryAnswer(h.questionId, false)}
+                                    >
+                                      Show Interview Answer
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      isLoading={historyAnswerLoading === h.questionId}
+                                      onClick={() => revealHistoryAnswer(h.questionId, true)}
+                                    >
+                                      Generate Answer
+                                    </Button>
+                                  </div>
+                                ) : (
+                                  <AnswerView
+                                    answer={answer}
+                                    hint={{ difficulty: h.difficulty }}
+                                    className="mt-1"
+                                  />
+                                )}
+                              </div>
                             </div>
                           )}
                         </div>

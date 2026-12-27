@@ -268,7 +268,7 @@ export default function SettingsPage() {
             <p className="text-sm text-red-800 dark:text-red-200">
               Clear generated and asked questions, answers, practice history, revisions, mock interviews,
               calendar, sessions, and progress. Your resume, confirmed details, projects, goals, settings,
-              tracker and planner stay saved. You will not need to repeat onboarding.
+              tracker, planner, notes and saved questions stay saved. You will not need to repeat onboarding.
             </p>
             <Button
               variant="secondary"
@@ -422,7 +422,7 @@ export default function SettingsPage() {
                 <p className="text-sm text-brand-text">
                   This permanently deletes your generated questions, answers, practice history,
                   revisions, mock interviews, calendar, sessions and progress. Your uploaded resumes,
-                  confirmed skills and details, projects, goals, settings, tracker, planner and sign-in are kept.
+                  confirmed skills and details, projects, goals, settings, tracker, planner, notes, saved questions and sign-in are kept.
                   This cannot be undone.
                 </p>
                 {error && <p role="alert" className="mt-3 rounded-md bg-brand-error/10 p-3 text-sm text-brand-error">{error} <a className="font-semibold text-brand-secondary underline" href="/api/auth/google/link">Sign in with Google again</a>, then retry.</p>}

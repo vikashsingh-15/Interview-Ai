@@ -36,6 +36,8 @@ import calendarRoutes from './modules/calendar/routes';
 import trackerRoutes from './modules/tracker/routes';
 import plannerRoutes from './modules/planner/routes';
 import topicPracticeRoutes from './modules/topics/routes';
+import notesRoutes from './modules/library/notes.routes';
+import savedQuestionRoutes from './modules/library/saved-questions.routes';
 import clientErrorRoutes from './modules/diagnostics/client-errors.routes';
 
 
@@ -178,6 +180,8 @@ app.use('/api/calendar', calendarRoutes);
 app.use('/api/tracker', trackerRoutes);
 app.use('/api/planner', plannerRoutes);
 app.use('/api/topics', topicPracticeRoutes);
+app.use('/api/notes', notesRoutes);
+app.use('/api/saved-questions', savedQuestionRoutes);
 app.use('/api/client-errors', clientErrorRoutes);
 
 // 404 handler

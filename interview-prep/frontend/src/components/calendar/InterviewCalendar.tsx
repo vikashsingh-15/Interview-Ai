@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/Button';
 import { SectionSkeleton, Skeleton } from '@/components/ui/Skeleton';
 import api, { ApiResponse } from '@/lib/api';
 import { CalendarMonthOverview, DailyRecord, DailyRecordEntry } from '@/types';
+import { AnswerView, RevealedAnswer } from '@/components/features/AnswerView';
+import { SaveQuestionButton } from '@/components/features/SaveQuestionButton';
 
 const TYPE_META: Record<string, { label: string; color: string }> = {
   technical: { label: 'Technical', color: 'bg-brand-secondary' },
@@ -282,7 +284,7 @@ export function InterviewCalendar() {
 function EntryRow({ entry }: { entry: DailyRecordEntry }) {
   const meta = TYPE_META[entry.type] || TYPE_META.custom;
   const questionId = entry.metadata?.questionId;
-  const [answer, setAnswer] = useState<CalendarAnswer | null>(null);
+  const [answer, setAnswer] = useState<RevealedAnswer | null>(null);
   const [showAnswer, setShowAnswer] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -351,17 +353,33 @@ function EntryRow({ entry }: { entry: DailyRecordEntry }) {
         {/* Show / generate the interview answer for this question. */}
         {entry.type !== 'search' && questionId && (
           <div className="mt-2">
-            {!showAnswer ? (
-              <div className="flex gap-2">
-                <Button size="sm" variant="secondary" isLoading={loading} onClick={() => loadAnswer(false)}>
-                  Show answer
-                </Button>
-                <Button size="sm" variant="ghost" isLoading={loading} onClick={() => loadAnswer(true)}>
-                  Generate answer
-                </Button>
-              </div>
-            ) : (
-              <AnswerBody answer={answer} />
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <SaveQuestionButton
+                question={{
+                  question: entry.title,
+                  topic: entry.topic,
+                  difficulty: entry.difficulty,
+                  isCoding: entry.type === 'coding',
+                  isSystemDesign: entry.type === 'system_design',
+                  isProjectInterview: entry.type === 'project',
+                  questionId,
+                  source: { kind: 'question', questionId },
+                  answer: answer ?? undefined,
+                }}
+              />
+              {!showAnswer && (
+                <div className="flex gap-2">
+                  <Button size="sm" variant="secondary" isLoading={loading} onClick={() => loadAnswer(false)}>
+                    Show answer
+                  </Button>
+                  <Button size="sm" variant="ghost" isLoading={loading} onClick={() => loadAnswer(true)}>
+                    Generate answer
+                  </Button>
+                </div>
+              )}
+            </div>
+            {showAnswer && (
+              <AnswerView answer={answer} hint={{ difficulty: entry.difficulty }} />
             )}
             {error && <p role="alert" className="mt-2 text-xs text-red-600">{error}</p>}
           </div>
@@ -371,97 +389,4 @@ function EntryRow({ entry }: { entry: DailyRecordEntry }) {
   );
 }
 
-interface CalendarAnswer {
-  sections?: {
-    direct: string;
-    questionFocus: string;
-    why: string;
-    how: string;
-    example: string;
-    tradeOff: string;
-    summary: string;
-  };
-  legacyAnswer?: string;
-  detailed?: {
-    overview: string;
-    keyPoints: string[];
-    algorithmOrApproach: string;
-    complexity: string;
-    codeSketch?: string;
-    edgeCases: string[];
-    commonMistakes: string[];
-    whyItMatters: string;
-    followUpQuestions: string[];
-    summary: string;
-  };
-  description?: string;
-  starterCode?: string;
-}
 
-function AnswerBody({ answer }: { answer: CalendarAnswer | null }) {
-  if (!answer) {
-    return <p className="mt-2 text-xs text-brand-textSecondary">No answer available yet.</p>;
-  }
-  return (
-    <div className="mt-2 rounded-lg border border-brand-border bg-brand-background p-3">
-      {answer.sections ? (
-        <div className="space-y-2">
-          <AnswerPart label="Direct answer" body={answer.sections.direct} />
-          <AnswerPart label="Why" body={answer.sections.why} />
-          <AnswerPart label="How" body={answer.sections.how} />
-          <AnswerPart label="Example" body={answer.sections.example} />
-          <AnswerPart label="Trade-off" body={answer.sections.tradeOff} />
-          <AnswerPart label="Summary" body={answer.sections.summary} />
-        </div>
-      ) : (
-        <p className="text-sm leading-6 text-brand-text whitespace-pre-wrap">{answer.legacyAnswer}</p>
-      )}
-      {answer.detailed && (
-        <details className="mt-2">
-          <summary className="cursor-pointer text-xs font-medium text-brand-secondary">
-            Detailed study guide
-          </summary>
-          <div className="mt-2 space-y-2">
-            <AnswerPart label="Overview" body={answer.detailed.overview} />
-            <div>
-              <h5 className="text-xs font-semibold text-brand-primary">Key points</h5>
-              <ul className="list-disc list-inside text-xs text-brand-text mt-1 space-y-1">
-                {answer.detailed.keyPoints.map((k, i) => <li key={i}>{k}</li>)}
-              </ul>
-            </div>
-            <AnswerPart label="Algorithm / approach" body={answer.detailed.algorithmOrApproach} />
-            {answer.detailed.codeSketch && (
-              <pre className="text-[11px] leading-5 font-mono bg-white rounded p-2 overflow-x-auto border border-brand-border">
-                {answer.detailed.codeSketch}
-              </pre>
-            )}
-            <AnswerPart label="Complexity / trade-offs" body={answer.detailed.complexity} />
-            <div>
-              <h5 className="text-xs font-semibold text-brand-primary">Edge cases</h5>
-              <ul className="list-disc list-inside text-xs text-brand-text mt-1 space-y-1">
-                {answer.detailed.edgeCases.map((c, i) => <li key={i}>{c}</li>)}
-              </ul>
-            </div>
-            <div>
-              <h5 className="text-xs font-semibold text-brand-primary">Common mistakes</h5>
-              <ul className="list-disc list-inside text-xs text-brand-text mt-1 space-y-1">
-                {answer.detailed.commonMistakes.map((m, i) => <li key={i}>{m}</li>)}
-              </ul>
-            </div>
-            <AnswerPart label="Why it matters" body={answer.detailed.whyItMatters} />
-          </div>
-        </details>
-      )}
-    </div>
-  );
-}
-
-function AnswerPart({ label, body }: { label: string; body: string }) {
-  if (!body) return null;
-  return (
-    <div>
-      <h5 className="text-xs font-semibold text-brand-primary">{label}</h5>
-      <p className="text-xs leading-5 text-brand-text whitespace-pre-wrap mt-0.5">{body}</p>
-    </div>
-  );
-}

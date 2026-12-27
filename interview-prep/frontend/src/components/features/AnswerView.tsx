@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Button } from '@/components/ui/Button';
 
 /**
  * Shared, question-type-aware interview answer renderer.
@@ -132,6 +133,146 @@ export function answerBlocks(answer: RevealedAnswer, hint: AnswerShapeHint): Blo
   return blocks;
 }
 
+function escapeHtml(value: string): string {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function textToParagraphHtml(body: string): string {
+  return body
+    .split(/\n{2,}/)
+    .map((part) => `<p>${escapeHtml(part).replace(/\n/g, '<br>')}</p>`)
+    .join('');
+}
+
+/** Formatted HTML for the Copy button, built from the same blocks AnswerView shows. */
+export function buildAnswerHtml(answer: RevealedAnswer, hint: AnswerShapeHint = {}): string {
+  const parts: string[] = [`<p><em>${escapeHtml(answerShapeLabel(hint))}</em></p>`];
+  const addSection = (label: string, body?: string) => {
+    if (body) parts.push(`<h3>${escapeHtml(label)}</h3>${textToParagraphHtml(body)}`);
+  };
+  const addList = (label: string, items?: string[]) => {
+    if (items?.length) {
+      parts.push(`<h3>${escapeHtml(label)}</h3><ul>${items.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`);
+    }
+  };
+  const addCode = (label: string, body?: string) => {
+    if (body) parts.push(`<h3>${escapeHtml(label)}</h3><pre><code>${escapeHtml(body)}</code></pre>`);
+  };
+
+  if (answer.description) addSection('Problem', answer.description);
+
+  for (const block of answerBlocks(answer, hint)) {
+    if (block.kind === 'code') addCode(block.label, block.body);
+    else if (block.kind === 'list') addList(block.label, block.items);
+    else addSection(block.label, block.body);
+  }
+
+  const d = answer.detailed;
+  if (d) {
+    parts.push('<h2>Detailed study guide</h2>');
+    addSection('Overview', d.overview);
+    addList('Key points', d.keyPoints);
+    addSection('Algorithm / approach', d.algorithmOrApproach);
+    addSection('Complexity / trade-offs', d.complexity);
+    addCode('Code sketch', d.codeSketch);
+    addList('Edge cases', d.edgeCases);
+    addList('Common mistakes', d.commonMistakes);
+    addSection('Why it matters', d.whyItMatters);
+    addList('Likely follow-ups', d.followUpQuestions);
+    addSection('Takeaway', d.summary);
+  }
+
+  return `<div>${parts.join('')}</div>`;
+}
+
+/** Plain-text fallback for the Copy button. */
+export function buildAnswerText(answer: RevealedAnswer, hint: AnswerShapeHint = {}): string {
+  const parts: string[] = [answerShapeLabel(hint)];
+  const addSection = (label: string, body?: string) => {
+    if (body) parts.push(`${label}\n${body}`);
+  };
+  const addList = (label: string, items?: string[]) => {
+    if (items?.length) parts.push(`${label}\n${items.map((item) => `- ${item}`).join('\n')}`);
+  };
+  const addCode = (label: string, body?: string) => {
+    if (body) parts.push(`${label}\n\`\`\`\n${body}\n\`\`\``);
+  };
+
+  if (answer.description) addSection('Problem', answer.description);
+  for (const block of answerBlocks(answer, hint)) {
+    if (block.kind === 'code') addCode(block.label, block.body);
+    else if (block.kind === 'list') addList(block.label, block.items);
+    else addSection(block.label, block.body);
+  }
+  const d = answer.detailed;
+  if (d) {
+    parts.push('Detailed study guide');
+    addSection('Overview', d.overview);
+    addList('Key points', d.keyPoints);
+    addSection('Algorithm / approach', d.algorithmOrApproach);
+    addSection('Complexity / trade-offs', d.complexity);
+    addCode('Code sketch', d.codeSketch);
+    addList('Edge cases', d.edgeCases);
+    addList('Common mistakes', d.commonMistakes);
+    addSection('Why it matters', d.whyItMatters);
+    addList('Likely follow-ups', d.followUpQuestions);
+    addSection('Takeaway', d.summary);
+  }
+  return parts.join('\n\n');
+}
+
+async function writeClipboard(html: string, text: string): Promise<boolean> {
+  try {
+    if (
+      typeof navigator !== 'undefined' &&
+      navigator.clipboard &&
+      typeof navigator.clipboard.write === 'function' &&
+      typeof ClipboardItem !== 'undefined'
+    ) {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          'text/html': new Blob([html], { type: 'text/html' }),
+          'text/plain': new Blob([text], { type: 'text/plain' }),
+        }),
+      ]);
+      return true;
+    }
+  } catch {
+    // Fall through to the plain-text and selection-based copies.
+  }
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to the selection-based copy.
+  }
+  try {
+    const container = document.createElement('div');
+    container.contentEditable = 'true';
+    container.style.position = 'fixed';
+    container.style.left = '-9999px';
+    container.innerHTML = html;
+    document.body.appendChild(container);
+    const range = document.createRange();
+    range.selectNodeContents(container);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    const ok = document.execCommand('copy');
+    selection?.removeAllRanges();
+    container.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Render an interview answer. Falls back to the legacy plain-text answer when
  * the structured sections are unavailable (older cached questions).
@@ -148,6 +289,12 @@ export function AnswerView({
   className?: string;
 }) {
   const [detailedOpen, setDetailedOpen] = useState(defaultDetailedOpen);
+  const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+  }, []);
 
   if (!answer) {
     return <p className="text-xs text-brand-textSecondary">No answer available yet.</p>;
@@ -156,6 +303,14 @@ export function AnswerView({
   const blocks = answerBlocks(answer, hint);
   const d = answer.detailed;
   const isExpert = String(hint.difficulty || '').toUpperCase() === 'EXPERT';
+
+  const copyAnswer = async () => {
+    const ok = await writeClipboard(buildAnswerHtml(answer, hint), buildAnswerText(answer, hint));
+    if (!ok) return;
+    setCopied(true);
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+    copyTimer.current = setTimeout(() => setCopied(false), 1600);
+  };
 
   return (
     <div className={`space-y-3 ${className}`}>
@@ -166,9 +321,21 @@ export function AnswerView({
         </section>
       )}
 
-      <p className="text-[11px] uppercase tracking-wide text-brand-textSecondary">
-        {answerShapeLabel(hint)}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[11px] uppercase tracking-wide text-brand-textSecondary">
+          {answerShapeLabel(hint)}
+        </p>
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          onClick={copyAnswer}
+          aria-label="Copy full answer with formatting"
+          title="Copy the full answer with its formatting"
+        >
+          {copied ? 'Copied' : 'Copy answer'}
+        </Button>
+      </div>
 
       {blocks.map((block, i) => {
         if (block.kind === 'code') {

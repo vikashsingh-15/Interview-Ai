@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { AnswerView, RevealedAnswer } from '@/components/features/AnswerView';
+import { SaveQuestionButton } from '@/components/features/SaveQuestionButton';
 
 export interface SectionPanelQuestion {
   id: string;
@@ -163,11 +164,28 @@ export function SectionQuestionsPanel({
                               : <Badge variant="neutral">Not started</Badge>}
                             {question.difficulty && <Badge variant="neutral">{question.difficulty}</Badge>}
                             {typeBadge && <Badge variant="primary">{typeBadge}</Badge>}
-                            {question.finalScore !== undefined && (
-                              <span className="ml-auto text-sm font-medium text-brand-primary">
-                                {Math.round(question.finalScore * 100)}%
-                              </span>
-                            )}
+                            <div className="ml-auto flex items-center gap-2">
+                              {question.finalScore !== undefined && (
+                                <span className="text-sm font-medium text-brand-primary">
+                                  {Math.round(question.finalScore * 100)}%
+                                </span>
+                              )}
+                              <SaveQuestionButton
+                                question={{
+                                  question: question.question,
+                                  topic: question.topic,
+                                  subtopic: question.subtopic,
+                                  difficulty: question.difficulty,
+                                  questionType: question.questionType,
+                                  isCoding: question.isCoding,
+                                  isSystemDesign: question.isSystemDesign,
+                                  isProjectInterview: question.isProjectInterview,
+                                  questionId: question.id,
+                                  source: { kind: 'session', sessionId, questionId: question.id },
+                                  answer: answer ?? undefined,
+                                }}
+                              />
+                            </div>
                           </div>
                           <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-brand-text">{question.question}</p>
                           <div className="mt-3">

@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { SignInPrompt } from '@/components/auth/SignInPrompt';
 import { TopicAnalytics } from '@/components/features/TopicAnalytics';
+import { SaveQuestionButton } from '@/components/features/SaveQuestionButton';
 import { PageSkeleton, SectionSkeleton, Skeleton } from '@/components/ui/Skeleton';
 
 // Tracker and planner open on demand, so keep their code out of the first load.
@@ -527,30 +528,49 @@ export default function DashboardPage() {
                     {section.questions && section.questions.length > 0 && (
                       <div id={`section-questions-${section.id}`} className="mt-4 min-w-0 space-y-2">
                         {visibleQuestions.map((question) => (
-                          <button
-                            type="button"
+                          <div
                             key={question.id}
-                            className="flex w-full min-w-0 items-start justify-between gap-2 overflow-hidden border-b border-brand-border px-1 py-2 text-left hover:bg-brand-background/70 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-secondary"
-                            onClick={() => router.push(`/sessions/today?questionId=${encodeURIComponent(question.id)}`)}
-                            aria-label={`Open question: ${question.question}`}
+                            className="flex min-w-0 items-start gap-2 border-b border-brand-border px-1 py-2"
                           >
-                            <div className="flex min-w-0 flex-1 items-start gap-2">
-                              <span className={cn(
-                                'w-2 h-2 rounded-full',
-                                question.status === 'answered' ? 'bg-emerald-500' :
-                                question.status === 'pending' ? 'bg-brand-border' :
-                                'bg-amber-500'
-                              )} />
-                              <span className="min-w-0 break-words text-sm text-brand-text">
-                                {truncate(question.question, 60)}
-                              </span>
-                            </div>
-                            {question.finalScore !== undefined && (
-                              <span className="shrink-0 text-sm font-medium text-brand-primary">
-                                {Math.round(question.finalScore * 100)}%
-                              </span>
-                            )}
-                          </button>
+                            <button
+                              type="button"
+                              className="flex min-w-0 flex-1 items-start justify-between gap-2 overflow-hidden rounded text-left hover:bg-brand-background/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-secondary"
+                              onClick={() => router.push(`/sessions/today?questionId=${encodeURIComponent(question.id)}`)}
+                              aria-label={`Open question: ${question.question}`}
+                            >
+                              <div className="flex min-w-0 flex-1 items-start gap-2">
+                                <span className={cn(
+                                  'w-2 h-2 rounded-full',
+                                  question.status === 'answered' ? 'bg-emerald-500' :
+                                  question.status === 'pending' ? 'bg-brand-border' :
+                                  'bg-amber-500'
+                                )} />
+                                <span className="min-w-0 break-words text-sm text-brand-text">
+                                  {truncate(question.question, 60)}
+                                </span>
+                              </div>
+                              {question.finalScore !== undefined && (
+                                <span className="shrink-0 text-sm font-medium text-brand-primary">
+                                  {Math.round(question.finalScore * 100)}%
+                                </span>
+                              )}
+                            </button>
+                            <SaveQuestionButton
+                              className="shrink-0"
+                              question={{
+                                question: question.question,
+                                topic: question.topic,
+                                subtopic: question.subtopic,
+                                difficulty: question.difficulty,
+                                questionType: question.questionType,
+                                isCoding: question.isCoding,
+                                isSystemDesign: question.isSystemDesign,
+                                isProjectInterview: question.isProjectInterview,
+                                questionId: question.id,
+                                source: session ? { kind: 'session', sessionId: session.sessionId, questionId: question.id } : undefined,
+                              }}
+                            />
+                          </div>
                         ))}
                         {section.questions.length > 3 && (
                           <button

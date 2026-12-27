@@ -11,6 +11,7 @@ import { Progress } from '@/components/ui/Progress';
 import api, { ApiResponse } from '@/lib/api';
 import { PastQuestionDay } from '@/types';
 import type { RevealedAnswer } from '@/components/features/AnswerView';
+import { SaveQuestionButton } from '@/components/features/SaveQuestionButton';
 import { PageSkeleton, SectionSkeleton, Skeleton } from '@/components/ui/Skeleton';
 
 const AnswerView = dynamic(
@@ -310,32 +311,49 @@ export default function HistoryPage() {
                               </div>
 
                               {/* Show / generate this question's interview answer. */}
-                              {entry.questionId && entry.type !== 'search' && (
-                                <div className="mt-2">
-                                  {!answers[entry.questionId] ? (
-                                    <div className="flex gap-2">
-                                      <Button
-                                        size="sm"
-                                        variant="secondary"
-                                        isLoading={answerLoading === entry.questionId}
-                                        onClick={() => revealAnswer(entry.questionId!, false)}
-                                      >
-                                        Show answer
-                                      </Button>
-                                      <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        isLoading={answerLoading === entry.questionId}
-                                        onClick={() => revealAnswer(entry.questionId!, true)}
-                                      >
-                                        Generate answer
-                                      </Button>
-                                    </div>
-                                  ) : (
-                                    <AnswerView answer={answers[entry.questionId]} hint={{ difficulty: entry.difficulty }} />
-                                  )}
-                                </div>
-                              )}
+                              <div className="mt-2 flex flex-wrap items-start gap-2">
+                                <SaveQuestionButton
+                                  question={{
+                                    question: entry.title,
+                                    topic: entry.topic,
+                                    difficulty: entry.difficulty,
+                                    isCoding: entry.type === 'coding',
+                                    isSystemDesign: entry.type === 'system_design',
+                                    isProjectInterview: entry.type === 'project',
+                                    questionId: entry.questionId,
+                                    source: entry.questionId && entry.type !== 'search'
+                                      ? { kind: 'question', questionId: entry.questionId }
+                                      : undefined,
+                                    answer: entry.questionId ? (answers[entry.questionId] as RevealedAnswer | undefined) : undefined,
+                                  }}
+                                />
+                                {entry.questionId && entry.type !== 'search' && (
+                                  <div className="min-w-0 flex-1">
+                                    {!answers[entry.questionId] ? (
+                                      <div className="flex flex-wrap gap-2">
+                                        <Button
+                                          size="sm"
+                                          variant="secondary"
+                                          isLoading={answerLoading === entry.questionId}
+                                          onClick={() => revealAnswer(entry.questionId!, false)}
+                                        >
+                                          Show answer
+                                        </Button>
+                                        <Button
+                                          size="sm"
+                                          variant="ghost"
+                                          isLoading={answerLoading === entry.questionId}
+                                          onClick={() => revealAnswer(entry.questionId!, true)}
+                                        >
+                                          Generate answer
+                                        </Button>
+                                      </div>
+                                    ) : (
+                                      <AnswerView answer={answers[entry.questionId]} hint={{ difficulty: entry.difficulty }} />
+                                    )}
+                                  </div>
+                                )}
+                              </div>
                             </div>
 
                             {/* Mark-done button */}

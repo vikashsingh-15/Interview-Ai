@@ -11,6 +11,8 @@ import { Button } from '@/components/ui/Button';
 import { Progress } from '@/components/ui/Progress';
 import api, { logQuestionGenerationError } from '@/lib/api';
 import { PageSkeleton, SectionSkeleton } from '@/components/ui/Skeleton';
+import { AnswerView, RevealedAnswer } from '@/components/features/AnswerView';
+import { SaveQuestionButton } from '@/components/features/SaveQuestionButton';
 import { cn } from '@/lib/utils';
 
 const RevisionSchedule = dynamic(
@@ -58,35 +60,6 @@ interface SessionDetail {
     notes?: string;
     questions: Omit<QuestionItem, 'sectionTitle' | 'sectionType'>[];
   }[];
-}
-
-interface StructuredAnswer {
-  direct: string;
-  questionFocus: string;
-  why: string;
-  how: string;
-  example: string;
-  tradeOff: string;
-  summary: string;
-}
-
-interface DetailedAnswer {
-  overview: string;
-  keyPoints: string[];
-  algorithmOrApproach: string;
-  complexity: string;
-  codeSketch?: string;
-  edgeCases: string[];
-  commonMistakes: string[];
-  whyItMatters: string;
-  followUpQuestions: string[];
-  summary: string;
-}
-
-interface RevealedAnswer {
-  sections?: StructuredAnswer;
-  legacyAnswer?: string;
-  detailed?: DetailedAnswer;
 }
 
 export default function TodaySessionPage() {
@@ -531,6 +504,23 @@ export default function TodaySessionPage() {
             )}
           </CardHeader>
           <CardContent>
+            <div className="mb-4">
+              <SaveQuestionButton
+                question={{
+                  question: q.question,
+                  topic: q.topic,
+                  subtopic: q.subtopic,
+                  difficulty: q.difficulty,
+                  questionType: q.questionType,
+                  isCoding: q.isCoding,
+                  isSystemDesign: q.isSystemDesign,
+                  isProjectInterview: q.isProjectInterview,
+                  questionId: q.id,
+                  source: session ? { kind: 'session', sessionId: session.sessionId, questionId: q.id } : undefined,
+                  answer: revealedAnswers[q.id] ?? undefined,
+                }}
+              />
+            </div>
             <label className="block mb-4 text-sm" htmlFor="question-feedback">Feedback
               <select id="question-feedback" className="block border rounded p-2 mt-1" defaultValue="" onChange={async e=>{
                 const kind=e.target.value;if(!kind || !session) return;
@@ -552,88 +542,16 @@ export default function TodaySessionPage() {
               </div>
             ) : (
               <div>
-                <h3 className="font-semibold text-brand-primary">Interview-ready answer</h3>
-                {revealedAnswers[q.id].sections ? (
-                  <div className="mt-3 space-y-4">
-                    {([
-                      ['Direct answer', 'direct'],
-                      ['What the question asks', 'questionFocus'],
-                      ['Why', 'why'],
-                      ['How', 'how'],
-                      ['Concrete example', 'example'],
-                      ['Trade-off', 'tradeOff'],
-                      ['Summary', 'summary'],
-                    ] as const).map(([label, key]) => (
-                      <section key={key} className="rounded-lg border border-brand-border bg-brand-background p-4">
-                        <h4 className="text-sm font-semibold text-brand-primary">{label}</h4>
-                        <p className="mt-2 text-sm leading-7 text-brand-text whitespace-pre-wrap">
-                          {revealedAnswers[q.id].sections![key]}
-                        </p>
-                      </section>
-                    ))}
-                    {revealedAnswers[q.id].detailed && (
-                      <div className="mt-6 pt-4 border-t border-brand-border space-y-4">
-                        <h3 className="text-base font-semibold text-brand-primary">Detailed study guide</h3>
-                        <section className="rounded-lg border border-brand-border bg-brand-background p-4">
-                          <h4 className="text-sm font-semibold text-brand-primary">Overview</h4>
-                          <p className="mt-2 text-sm leading-7 text-brand-text whitespace-pre-wrap">{revealedAnswers[q.id].detailed!.overview}</p>
-                        </section>
-                        <section className="rounded-lg border border-brand-border bg-brand-background p-4">
-                          <h4 className="text-sm font-semibold text-brand-primary">Key points</h4>
-                          <ul className="mt-2 text-sm leading-7 text-brand-text space-y-1.5 list-disc list-inside">
-                            {revealedAnswers[q.id].detailed!.keyPoints.map((p, i) => <li key={i}>{p}</li>)}
-                          </ul>
-                        </section>
-                        <section className="rounded-lg border border-brand-border bg-brand-background p-4">
-                          <h4 className="text-sm font-semibold text-brand-primary">Algorithm / approach</h4>
-                          <p className="mt-2 text-sm leading-7 text-brand-text whitespace-pre-wrap">{revealedAnswers[q.id].detailed!.algorithmOrApproach}</p>
-                        </section>
-                        {revealedAnswers[q.id].detailed!.codeSketch && (
-                          <section className="rounded-lg border border-brand-border bg-brand-background p-4">
-                            <h4 className="text-sm font-semibold text-brand-primary">Code sketch</h4>
-                            <pre className="mt-2 text-xs leading-6 text-brand-text whitespace-pre-wrap font-mono bg-brand-background rounded p-3 overflow-x-auto">{revealedAnswers[q.id].detailed!.codeSketch}</pre>
-                          </section>
-                        )}
-                        <section className="rounded-lg border border-brand-border bg-brand-background p-4">
-                          <h4 className="text-sm font-semibold text-brand-primary">Complexity / trade-offs</h4>
-                          <p className="mt-2 text-sm leading-7 text-brand-text whitespace-pre-wrap">{revealedAnswers[q.id].detailed!.complexity}</p>
-                        </section>
-                        <section className="rounded-lg border border-brand-border bg-brand-background p-4">
-                          <h4 className="text-sm font-semibold text-brand-primary">Edge cases</h4>
-                          <ul className="mt-2 text-sm leading-7 text-brand-text space-y-1.5 list-disc list-inside">
-                            {revealedAnswers[q.id].detailed!.edgeCases.map((c, i) => <li key={i}>{c}</li>)}
-                          </ul>
-                        </section>
-                        <section className="rounded-lg border border-brand-border bg-brand-background p-4">
-                          <h4 className="text-sm font-semibold text-brand-primary">Common mistakes</h4>
-                          <ul className="mt-2 text-sm leading-7 text-brand-text space-y-1.5 list-disc list-inside">
-                            {revealedAnswers[q.id].detailed!.commonMistakes.map((m, i) => <li key={i}>{m}</li>)}
-                          </ul>
-                        </section>
-                        <section className="rounded-lg border border-brand-border bg-brand-background p-4">
-                          <h4 className="text-sm font-semibold text-brand-primary">Why it matters</h4>
-                          <p className="mt-2 text-sm leading-7 text-brand-text whitespace-pre-wrap">{revealedAnswers[q.id].detailed!.whyItMatters}</p>
-                        </section>
-                        {revealedAnswers[q.id].detailed!.followUpQuestions.length > 0 && (
-                          <section className="rounded-lg border border-brand-border bg-brand-background p-4">
-                            <h4 className="text-sm font-semibold text-brand-primary">Likely follow-ups</h4>
-                            <ul className="mt-2 text-sm leading-7 text-brand-text space-y-1.5 list-disc list-inside">
-                              {revealedAnswers[q.id].detailed!.followUpQuestions.map((f, i) => <li key={i}>{f}</li>)}
-                            </ul>
-                          </section>
-                        )}
-                        <section className="rounded-lg border border-brand-border bg-brand-background p-4">
-                          <h4 className="text-sm font-semibold text-brand-primary">Takeaway</h4>
-                          <p className="mt-2 text-sm leading-7 text-brand-text whitespace-pre-wrap">{revealedAnswers[q.id].detailed!.summary}</p>
-                        </section>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="mt-3 rounded-lg border border-brand-border bg-brand-background p-5 text-sm leading-7 text-brand-text whitespace-pre-wrap">
-                    {revealedAnswers[q.id].legacyAnswer}
-                  </div>
-                )}
+                <h3 className="mb-3 font-semibold text-brand-primary">Interview-ready answer</h3>
+                <AnswerView
+                  answer={revealedAnswers[q.id]}
+                  hint={{
+                    isCoding: q.isCoding,
+                    isSystemDesign: q.isSystemDesign,
+                    difficulty: q.difficulty,
+                    questionType: q.questionType,
+                  }}
+                />
                 {q.status !== 'answered' && q.status !== 'reviewed' && (
                   <div className="mt-5 flex justify-end">
                     <Button onClick={markReviewed} isLoading={markingReviewed}>Mark reviewed and continue</Button>

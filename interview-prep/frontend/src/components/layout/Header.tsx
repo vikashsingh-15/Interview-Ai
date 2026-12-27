@@ -75,6 +75,15 @@ export function Header() {
               History
             </Link>
             <Link
+              href="/notes"
+              className={cn(
+                "text-sm font-medium transition-colors",
+                isAuthenticated ? "text-brand-text" : "text-brand-textSecondary hover:text-brand-text"
+              )}
+            >
+              Notes &amp; Saved
+            </Link>
+            <Link
               href="/topics"
               className={cn(
                 "text-sm font-medium transition-colors",
@@ -248,6 +257,13 @@ export function Header() {
                     onClick={() => setIsMenuOpen(false)}
                   >
                     History
+                  </Link>
+                  <Link
+                    href="/notes"
+                    className="text-brand-textSecondary py-2 hover:text-brand-text"
+                    onClick={() => setIsMenuOpen(false)}
+                  >
+                    Notes &amp; Saved
                   </Link>
                   <Link
                     href="/settings"
