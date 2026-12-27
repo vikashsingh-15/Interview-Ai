@@ -63,9 +63,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const checkSession = useCallback(async (): Promise<'authenticated' | 'signed-out' | 'unavailable'> => {
     try {
       const response = await api.get('/auth/me', { timeout: AUTH_TIMEOUT_MS });
+      const user = response.data?.data;
+      // A proxy or error page can return 200 without a user. Treat that like a
+      // temporary failure, not a sign-out, so the cached user is kept.
+      if (!user || typeof user !== 'object' || typeof user.id !== 'string') return 'unavailable';
       if (!alive.current) return 'authenticated';
-      setUser(response.data.data);
-      writeCachedUser(response.data.data);
+      setUser(user);
+      writeCachedUser(user);
       setIsLoading(false);
       lastCheck.current = Date.now();
       return 'authenticated';

@@ -613,7 +613,18 @@ test('a coding section that cannot reach its quota reports why instead of droppi
 test('sessions expire, bearer tokens cannot authenticate, and logout revokes the cookie',async()=>{
   const token=await createSession(userId);
   expect((await request(app).get('/api/auth/me').set('Authorization','Bearer '+token)).status).toBe(401);
-  expect((await request(app).get('/api/auth/me').set('Cookie',config.auth.cookieName+'='+token)).status).toBe(200);
+  const first=await request(app).get('/api/auth/me').set('Cookie',config.auth.cookieName+'='+token);
+  expect(first.status).toBe(200);
+  // A fresh session is not renewed: the browser keeps the same cookie.
+  expect(first.headers['set-cookie']).toBeUndefined();
+  // A session older than one day is extended and its cookie is refreshed.
+  await Session.updateOne({token:hashToken(token)},{$set:{expiresAt:new Date(Date.now()+10*86400000)}});
+  const renewed=await request(app).get('/api/auth/me').set('Cookie',config.auth.cookieName+'='+token);
+  expect(renewed.status).toBe(200);
+  expect(String(renewed.headers['set-cookie'])).toContain(config.auth.cookieName+'='+token);
+  expect(String(renewed.headers['set-cookie'])).toContain('Max-Age='+Math.floor(config.auth.sessionDurationMs/1000));
+  const stored=await Session.findOne({token:hashToken(token)});
+  expect(new Date(stored!.expiresAt).getTime()).toBeGreaterThan(Date.now()+29*86400000);
   await Session.updateOne({token:hashToken(token)},{$set:{expiresAt:new Date(Date.now()-1000)}});
   expect((await request(app).get('/api/auth/me').set('Cookie',config.auth.cookieName+'='+token)).status).toBe(401);
   await a.post('/api/auth/logout');

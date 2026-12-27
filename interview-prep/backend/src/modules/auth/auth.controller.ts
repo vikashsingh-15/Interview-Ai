@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { authenticate, AuthenticatedRequest } from '../../common/middleware/auth';
+import { authenticate, AuthenticatedRequest, authCookieOptions, setSessionCookie } from '../../common/middleware/auth';
 import config from '../../config';
 import logger from '../../config/logger';
 import { asyncHandler, ForbiddenError } from '../../common/filters/error-filter';
@@ -10,7 +10,7 @@ import { mobileHandoff } from './mobile-handoff.service';
 import { createSession } from '../../common/middleware/auth';
 import { authRateLimiter } from '../../common/middleware/rate-limit';
 const router=Router();
-const cookieOptions={httpOnly:true,secure:config.auth.cookieSecure,sameSite:config.auth.cookieSameSite,path:'/'} as const;
+const cookieOptions=authCookieOptions;
 router.use((_req,res,next)=>{res.setHeader('Cache-Control','private, no-store');next();});
 router.get('/providers',(_req,res)=>res.json({success:true,data:{google:googleAuth.configured()}}));
 router.get('/google',authRateLimiter,asyncHandler(async(_req,res)=>{
@@ -36,7 +36,7 @@ router.get('/google/callback',authRateLimiter,asyncHandler(async(req,res)=>{
       const code=await mobileHandoff.issue(result.userId,result.mobileChallenge);
       return res.redirect('jobprep://auth?code='+encodeURIComponent(code));
     }
-    res.cookie(config.auth.cookieName,result.sessionToken,{...cookieOptions,maxAge:config.auth.sessionDurationMs});
+    if (result.sessionToken) setSessionCookie(res,result.sessionToken);
     res.redirect(config.urls.frontend+'/dashboard');
   } catch (err) {
     // Never log OAuth authorization codes, state values, or tokens.
@@ -56,7 +56,7 @@ router.post('/mobile/exchange',authRateLimiter,asyncHandler(async(req,res)=>{
   const {code,verifier}=z.object({code:z.string(),verifier:z.string()}).parse(req.body);
   const userId=await mobileHandoff.redeem(code,verifier);
   const sessionToken=await createSession(userId,req.headers['user-agent'] || '');
-  res.cookie(config.auth.cookieName,sessionToken,{...cookieOptions,maxAge:config.auth.sessionDurationMs});
+  setSessionCookie(res,sessionToken);
   res.json({success:true});
 }));
 router.post('/logout',asyncHandler(async(req,res)=>{
