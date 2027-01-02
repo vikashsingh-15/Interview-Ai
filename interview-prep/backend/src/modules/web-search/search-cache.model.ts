@@ -119,6 +119,28 @@ const searchCacheSchema = new Schema<ISearchCache>(
       basedOn: [String],
       generatedBy: String,
       generatedAt: Date,
+      // Same interview-answer format as daily questions.
+      sections: {
+        direct: String,
+        questionFocus: String,
+        why: String,
+        how: String,
+        example: String,
+        tradeOff: String,
+        summary: String,
+      },
+      detailed: {
+        overview: String,
+        keyPoints: [String],
+        algorithmOrApproach: String,
+        complexity: String,
+        codeSketch: String,
+        edgeCases: [String],
+        commonMistakes: [String],
+        whyItMatters: String,
+        followUpQuestions: [String],
+        summary: String,
+      },
     },
 
     usageCount: { type: Number, default: 0 },

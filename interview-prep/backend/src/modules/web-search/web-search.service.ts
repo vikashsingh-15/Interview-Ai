@@ -5,7 +5,14 @@ import { SearchCache } from './search-cache.model';
 import { runWebSearch, scrapePage } from './search-providers';
 import { synthesizeAnswer } from './answer-synthesis';
 import { synthesizeAISearch } from './ai-search';
-import { WebSearchResponse, SearchResult, ExtractedPageContent, SynthesizedAnswer } from './web-search.types';
+import {
+  WebSearchResponse,
+  SearchResult,
+  ExtractedPageContent,
+  SynthesizedAnswer,
+  SearchAnswerSections,
+  SearchAnswerDetailed,
+} from './web-search.types';
 import { recordQuestionInDailyCalendar } from '../calendar/calendar.service';
 
 /**
@@ -187,6 +194,8 @@ export const webSearchService = {
 function normalizeAnswer(answer?: WebSearchResponse['answer']): WebSearchResponse['answer'] {
   if (!answer || !String(answer.summary || '').trim()) return undefined;
   const raw = Number(answer.confidence);
+  const sections = normalizeSections((answer as any).sections);
+  const detailed = normalizeDetailed((answer as any).detailed);
   return {
     ...answer,
     keyPoints: Array.isArray(answer.keyPoints) ? answer.keyPoints : [],
@@ -198,7 +207,63 @@ function normalizeAnswer(answer?: WebSearchResponse['answer']): WebSearchRespons
     caveats: Array.isArray(answer.caveats) ? answer.caveats : [],
     basedOn: Array.isArray(answer.basedOn) ? answer.basedOn : [],
     confidence: Number.isFinite(raw) ? Math.min(1, Math.max(0, raw)) : 0.5,
+    ...(sections ? { sections } : {}),
+    ...(detailed ? { detailed } : {}),
   };
+}
+
+function cleanText(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function cleanList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((v): v is string => typeof v === 'string' && v.trim().length > 0).map((v) => v.trim())
+    : [];
+}
+
+function normalizeSections(value: any): SearchAnswerSections | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const sections: SearchAnswerSections = {
+    direct: cleanText(value.direct),
+    questionFocus: cleanText(value.questionFocus),
+    why: cleanText(value.why),
+    how: cleanText(value.how),
+    example: cleanText(value.example),
+    tradeOff: cleanText(value.tradeOff),
+    summary: cleanText(value.summary),
+  };
+  if (!sections.direct && !sections.summary) return undefined;
+  sections.direct = sections.direct || sections.summary;
+  sections.summary = sections.summary || sections.direct;
+  return sections;
+}
+
+function normalizeDetailed(value: any): SearchAnswerDetailed | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const detailed: SearchAnswerDetailed = {
+    overview: cleanText(value.overview),
+    keyPoints: cleanList(value.keyPoints),
+    algorithmOrApproach: cleanText(value.algorithmOrApproach),
+    complexity: cleanText(value.complexity),
+    codeSketch: cleanText(value.codeSketch) || undefined,
+    edgeCases: cleanList(value.edgeCases),
+    commonMistakes: cleanList(value.commonMistakes),
+    whyItMatters: cleanText(value.whyItMatters),
+    followUpQuestions: cleanList(value.followUpQuestions),
+    summary: cleanText(value.summary),
+  };
+  const hasContent =
+    detailed.overview ||
+    detailed.keyPoints.length > 0 ||
+    detailed.algorithmOrApproach ||
+    detailed.complexity ||
+    detailed.codeSketch ||
+    detailed.edgeCases.length > 0 ||
+    detailed.commonMistakes.length > 0 ||
+    detailed.whyItMatters ||
+    detailed.followUpQuestions.length > 0;
+  return hasContent ? detailed : undefined;
 }
 
 export default webSearchService;

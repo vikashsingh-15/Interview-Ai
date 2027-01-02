@@ -25,6 +25,31 @@ export interface ExtractedPageContent {
   error?: string;
 }
 
+/** Same short-answer fields the daily question AnswerView renders. */
+export interface SearchAnswerSections {
+  direct: string;
+  questionFocus: string;
+  why: string;
+  how: string;
+  example: string;
+  tradeOff: string;
+  summary: string;
+}
+
+/** Same detailed study guide fields the daily question AnswerView renders. */
+export interface SearchAnswerDetailed {
+  overview: string;
+  keyPoints: string[];
+  algorithmOrApproach: string;
+  complexity: string;
+  codeSketch?: string;
+  edgeCases: string[];
+  commonMistakes: string[];
+  whyItMatters: string;
+  followUpQuestions: string[];
+  summary: string;
+}
+
 export interface SynthesizedAnswer {
   summary: string;
   keyPoints: string[];
@@ -40,6 +65,10 @@ export interface SynthesizedAnswer {
   /** 'ai' when an LLM synthesized it, 'heuristic' for the extract-based fallback */
   generatedBy: string;
   generatedAt: Date;
+  /** Short interview answer sections (same shape as daily question answers). */
+  sections?: SearchAnswerSections;
+  /** Detailed study guide (same shape as daily question answers). */
+  detailed?: SearchAnswerDetailed;
 }
 
 export interface WebSearchResponse {

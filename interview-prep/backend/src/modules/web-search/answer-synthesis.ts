@@ -2,6 +2,7 @@ import { withAIFallback, hasAI, aiFailureDetails } from '../../common/services/a
 import config from '../../config';
 import logger from '../../config/logger';
 import { SearchResult, SynthesizedAnswer } from './web-search.types';
+import { SEARCH_ANSWER_FORMAT_PROMPT, formatSearchAnswer } from './answer-format';
 
 /**
  * Optional AI synthesis
@@ -29,19 +30,18 @@ export async function synthesizeAnswer(
     try {
       const context = buildContext(query, results, pages);
 
-      const parsed = await withAIFallback(async (client, candidate) => {
+      const synthesized = await withAIFallback(async (client, candidate) => {
         const completion = await client.chat.completions.create({
           model: candidate.model,
           temperature: 0.2,
-          max_tokens: 700,
+          max_tokens: 1800,
           messages: [
             {
               role: 'system',
               content:
                 'You are a technical research assistant for interview preparation. ' +
                 'Answer strictly from the provided search context. If the context is insufficient, say so and lower confidence. ' +
-                'Return ONLY JSON with keys: summary (string), keyPoints (string[]), example (string, short code sample or concrete example, empty string if not useful), ' +
-                'caveats (string[]), followUps (string[], 3 related interview questions), confidence (number 0..1).',
+                SEARCH_ANSWER_FORMAT_PROMPT,
             },
             {
               role: 'user',
@@ -51,21 +51,18 @@ export async function synthesizeAnswer(
           response_format: { type: 'json_object' },
         });
         const parsedJson = JSON.parse(completion.choices?.[0]?.message?.content || '{}');
-        if (!String(parsedJson.summary || '').trim()) throw new Error('AI returned no usable summary');
-        return parsedJson;
+        const formatted = formatSearchAnswer(parsedJson, {
+          extraCaveats: ['Answer synthesized from web search results. Verify critical details against the linked sources.'],
+          confidenceFallback: 0.6,
+          basedOn,
+          generatedBy: 'ai',
+          generatedAt,
+        });
+        if (!formatted) throw new Error('AI returned no usable answer');
+        return formatted;
       }, undefined, { operation:'web_search_synthesis' });
 
-      return {
-        summary: String(parsed.summary || '').trim() || 'No answer could be synthesized.',
-        keyPoints: Array.isArray(parsed.keyPoints) ? parsed.keyPoints.map(String).slice(0, 8) : [],
-        example: typeof parsed.example === 'string' && parsed.example.trim() ? parsed.example.trim() : undefined,
-        followUps: Array.isArray(parsed.followUps) ? parsed.followUps.map(String).slice(0, 4) : [],
-        caveats: Array.isArray(parsed.caveats) ? parsed.caveats.map(String).slice(0, 5) : [],
-        confidence: clamp01(parsed.confidence ?? 0.6),
-        basedOn,
-        generatedBy: 'ai',
-        generatedAt,
-      };
+      return synthesized;
     } catch (err) {
       logger.warn('AI answer synthesis failed on all providers, falling back to heuristic', {
         ...aiFailureDetails(err),

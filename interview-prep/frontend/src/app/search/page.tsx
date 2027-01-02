@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button';
 import api, { ApiResponse } from '@/lib/api';
 import { PageSkeleton, SectionSkeleton } from '@/components/ui/Skeleton';
 import { WebSearchResponse, RecentSearch } from '@/types';
+import { AnswerView, AnswerShapeHint, RevealedAnswer } from '@/components/features/AnswerView';
 import { formatDate } from '@/lib/utils';
 
 const SUGGESTED_QUERIES = [
@@ -26,6 +27,21 @@ const PROVIDER_LABELS: Record<string, string> = {
   ai: 'AI answer',
   none: 'no results',
 };
+
+/** Pick the same answer-shape labels the daily questions use, based on the query. */
+function answerHintForQuery(query: string): AnswerShapeHint {
+  const q = ` ${query.toLowerCase()} `;
+  if (/\b(code|coding|implement|implementation|algorithm|complexity|function|program|problem|leetcode|two sum|sorting|array|string|linked list|tree|graph|dynamic programming|recursion|dp)\b/.test(q)) {
+    return { isCoding: true };
+  }
+  if (/\b(design|architecture|architect|scalab\w*|system design|distributed|rate limiter|url shortener|throughput|availability|sharding|microservices?)\b/.test(q)) {
+    return { isSystemDesign: true, questionType: 'SYSTEM_DESIGN' };
+  }
+  if (/\b(debug\w*|incident|troubleshoot\w*|fails?|failure|memory leak|slow|latency spike|not working|production issue)\b/.test(q)) {
+    return { questionType: 'DEBUGGING' };
+  }
+  return { questionType: 'CONCEPTUAL' };
+}
 
 export default function SearchPage() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
@@ -77,6 +93,14 @@ export default function SearchPage() {
     e.preventDefault();
     runSearch(query);
   };
+
+  // New answers carry the same sections + detailed study guide as daily
+  // questions. Older cached answers (no sections) use the simple layout below.
+  const structuredAnswer: RevealedAnswer | null =
+    result?.answer?.sections
+      ? { sections: result.answer.sections, detailed: result.answer.detailed }
+      : null;
+  const answerHint = result ? answerHintForQuery(result.query) : {};
 
   if (!authLoading && !isAuthenticated) return <SignInPrompt pageName="web search" returnTo="/search" />;
   if (authLoading) return <PageSkeleton variant="list" label="Checking your sign-in" />;
@@ -178,33 +202,39 @@ export default function SearchPage() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <p className="text-brand-text whitespace-pre-line">{result.answer.summary}</p>
+                  {structuredAnswer ? (
+                    <AnswerView answer={structuredAnswer} hint={answerHint} />
+                  ) : (
+                    <>
+                      <p className="text-brand-text whitespace-pre-line">{result.answer.summary}</p>
 
-                  {result.answer.keyPoints.length > 0 && (
-                    <div className="mt-5">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-brand-textSecondary">
-                        Key points
-                      </p>
-                      <ul className="mt-2 space-y-2">
-                        {result.answer.keyPoints.map((point, i) => (
-                          <li key={i} className="flex gap-2 text-sm text-brand-text">
-                            <span className="text-brand-secondary">{i + 1}.</span>
-                            <span>{point}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
+                      {result.answer.keyPoints.length > 0 && (
+                        <div className="mt-5">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-brand-textSecondary">
+                            Key points
+                          </p>
+                          <ul className="mt-2 space-y-2">
+                            {result.answer.keyPoints.map((point, i) => (
+                              <li key={i} className="flex gap-2 text-sm text-brand-text">
+                                <span className="text-brand-secondary">{i + 1}.</span>
+                                <span>{point}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
 
-                  {result.answer.example && (
-                    <div className="mt-5">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-brand-textSecondary">
-                        Example
-                      </p>
-                      <pre className="mt-2 overflow-x-auto rounded-lg border border-brand-border bg-white p-4 text-sm text-brand-text whitespace-pre">
-                        <code>{result.answer.example}</code>
-                      </pre>
-                    </div>
+                      {result.answer.example && (
+                        <div className="mt-5">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-brand-textSecondary">
+                            Example
+                          </p>
+                          <pre className="mt-2 overflow-x-auto rounded-lg border border-brand-border bg-white p-4 text-sm text-brand-text whitespace-pre">
+                            <code>{result.answer.example}</code>
+                          </pre>
+                        </div>
+                      )}
+                    </>
                   )}
 
                   {result.answer.caveats.length > 0 && (

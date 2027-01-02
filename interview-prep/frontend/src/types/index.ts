@@ -498,6 +498,31 @@ export interface WebSearchResult {
   metadata?: Record<string, unknown>;
 }
 
+/** Same short-answer fields the daily question AnswerView renders. */
+export interface SearchAnswerSections {
+  direct: string;
+  questionFocus: string;
+  why: string;
+  how: string;
+  example: string;
+  tradeOff: string;
+  summary: string;
+}
+
+/** Same detailed study guide fields the daily question AnswerView renders. */
+export interface SearchAnswerDetailed {
+  overview: string;
+  keyPoints: string[];
+  algorithmOrApproach: string;
+  complexity: string;
+  codeSketch?: string;
+  edgeCases: string[];
+  commonMistakes: string[];
+  whyItMatters: string;
+  followUpQuestions: string[];
+  summary: string;
+}
+
 export interface SynthesizedAnswer {
   summary: string;
   keyPoints: string[];
@@ -508,6 +533,8 @@ export interface SynthesizedAnswer {
   basedOn: string[];
   generatedBy: 'ai' | 'heuristic';
   generatedAt: string;
+  sections?: SearchAnswerSections;
+  detailed?: SearchAnswerDetailed;
 }
 
 export interface WebSearchResponse {

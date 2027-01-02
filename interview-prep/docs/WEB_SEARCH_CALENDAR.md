@@ -32,9 +32,13 @@ User query
       - caps bytes per page and total extracted chars
       - blocks non-HTTP(S) and private/loopback hosts (SSRF protection)
    v
-[4] Answer synthesis
-      - AI mode: OpenAI-compatible chat completion -> JSON summary,
-        key points, caveats, confidence (needs OPENAI_API_KEY)
+[4] Answer synthesis (same interview-answer format as daily questions)
+      - AI mode: OpenAI-compatible chat completion -> sections (direct,
+        questionFocus, why, how, example, tradeOff, summary), detailed study
+        guide (overview, keyPoints, algorithmOrApproach, complexity,
+        codeSketch, edgeCases, commonMistakes, whyItMatters, followUpQuestions,
+        summary), caveats and confidence. Rendered with AnswerView.
+      - AI fallback when no web results: same format from model knowledge.
       - Heuristic fallback: query-term-scored sentences from snippets/pages
    v
 [5] Persist to SearchCache (upsert per user+query) + record in DailyRecord
