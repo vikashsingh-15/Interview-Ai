@@ -8,8 +8,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import api, { ApiResponse } from '@/lib/api';
 import { PageSkeleton, SectionSkeleton } from '@/components/ui/Skeleton';
-import { WebSearchResponse, RecentSearch } from '@/types';
-import { AnswerView, AnswerShapeHint, RevealedAnswer } from '@/components/features/AnswerView';
+import { WebSearchResponse, RecentSearch, NoteItem } from '@/types';
+import { AnswerView, AnswerShapeHint, RevealedAnswer, buildAnswerHtml } from '@/components/features/AnswerView';
 import { formatDate } from '@/lib/utils';
 
 const SUGGESTED_QUERIES = [
@@ -43,6 +43,38 @@ function answerHintForQuery(query: string): AnswerShapeHint {
   return { questionType: 'CONCEPTUAL' };
 }
 
+function escapeNoteHtml(value: string): string {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/** Formatted HTML for a note, for both structured and older simple answers. */
+function buildNoteAnswerHtml(result: WebSearchResponse): string {
+  const answer = result.answer;
+  if (!answer) return '';
+  const hint = answerHintForQuery(result.query);
+  if (answer.sections) {
+    return buildAnswerHtml({ sections: answer.sections, detailed: answer.detailed }, hint);
+  }
+  const parts: string[] = [];
+  parts.push(`<p><em>${escapeNoteHtml(hint.isCoding ? 'Coding answer' : hint.isSystemDesign ? 'Design answer' : 'Conceptual answer')}</em></p>`);
+  if (answer.summary) parts.push(`<h2>Answer</h2><p>${escapeNoteHtml(answer.summary).replace(/\n/g, '<br>')}</p>`);
+  if (answer.keyPoints?.length) {
+    parts.push(`<h3>Key points</h3><ul>${answer.keyPoints.map((p) => `<li>${escapeNoteHtml(p)}</li>`).join('')}</ul>`);
+  }
+  if (answer.example) {
+    parts.push(`<h3>Example</h3><pre><code>${escapeNoteHtml(answer.example)}</code></pre>`);
+  }
+  return `<div>${parts.join('')}</div>`;
+}
+
+function normalizeNoteQuestion(text: string): string {
+  return text.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
 export default function SearchPage() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const [query, setQuery] = useState('');
@@ -51,6 +83,9 @@ export default function SearchPage() {
   const [recent, setRecent] = useState<RecentSearch[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [savingNote, setSavingNote] = useState(false);
+  const [noteSaved, setNoteSaved] = useState(false);
+  const [noteMessage, setNoteMessage] = useState<string | null>(null);
 
   const loadRecent = async () => {
     try {
@@ -72,6 +107,8 @@ export default function SearchPage() {
     setIsLoading(true);
     setError(null);
     setResult(null);
+    setNoteSaved(false);
+    setNoteMessage(null);
     try {
       const res = await api.post<ApiResponse<WebSearchResponse>>('/search', {
         query: q.trim(),
@@ -92,6 +129,36 @@ export default function SearchPage() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     runSearch(query);
+  };
+
+  const saveAsNote = async () => {
+    if (!result?.answer || savingNote) return;
+    setSavingNote(true);
+    setNoteMessage(null);
+    try {
+      const question = result.query.trim();
+      const answerHtml = buildNoteAnswerHtml(result);
+      // Reuse an existing note for the same question so saves do not duplicate.
+      const existingRes = await api.get<ApiResponse<NoteItem[]>>('/notes', {
+        params: { q: question.slice(0, 200) },
+      });
+      const key = normalizeNoteQuestion(question);
+      const existing = (existingRes.data.data || []).find(
+        (note) => normalizeNoteQuestion(note.question) === key
+      );
+      if (existing) {
+        await api.patch(`/notes/${existing.id}`, { question, answerHtml });
+      } else {
+        await api.post('/notes', { question, answerHtml });
+      }
+      setNoteSaved(true);
+      setNoteMessage('Saved to your notes.');
+    } catch (err: any) {
+      setNoteSaved(false);
+      setNoteMessage(err?.response?.data?.error?.message || 'Could not save the note. Try again.');
+    } finally {
+      setSavingNote(false);
+    }
   };
 
   // New answers carry the same sections + detailed study guide as daily
@@ -191,13 +258,25 @@ export default function SearchPage() {
             {result.answer && (
               <Card className="border-brand-secondary/30 bg-brand-secondary/5">
                 <CardHeader>
-                  <CardTitle className="flex items-center justify-between gap-3">
+                  <CardTitle className="flex flex-wrap items-center justify-between gap-3">
                     <span>{result.provider === 'ai' ? 'AI answer' : 'Answer'}</span>
-                    <span className="text-sm font-normal text-brand-textSecondary">
-                      {result.answer.generatedBy === 'ai' ? 'AI synthesized' : 'extract-based'} ·{' '}
-                      {Number.isFinite(result.answer.confidence)
-                        ? `${Math.round(result.answer.confidence * 100)}% confidence`
-                        : 'confidence unavailable'}
+                    <span className="flex flex-wrap items-center gap-3">
+                      <span className="text-sm font-normal text-brand-textSecondary">
+                        {result.answer.generatedBy === 'ai' ? 'AI synthesized' : 'extract-based'} ·{' '}
+                        {Number.isFinite(result.answer.confidence)
+                          ? `${Math.round(result.answer.confidence * 100)}% confidence`
+                          : 'confidence unavailable'}
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={noteSaved ? 'secondary' : 'primary'}
+                        isLoading={savingNote}
+                        onClick={() => void saveAsNote()}
+                        title="Save this question and answer to your notes"
+                      >
+                        {noteSaved ? 'Saved to notes' : 'Save to notes'}
+                      </Button>
                     </span>
                   </CardTitle>
                 </CardHeader>
@@ -235,6 +314,17 @@ export default function SearchPage() {
                         </div>
                       )}
                     </>
+                  )}
+
+                  {noteMessage && (
+                    <p role="status" className="mt-4 text-xs text-brand-textSecondary">
+                      {noteMessage}{' '}
+                      {noteSaved && (
+                        <a href="/notes#my-notes" className="text-brand-secondary hover:underline">
+                          Open notes
+                        </a>
+                      )}
+                    </p>
                   )}
 
                   {result.answer.caveats.length > 0 && (
