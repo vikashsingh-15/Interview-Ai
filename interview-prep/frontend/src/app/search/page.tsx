@@ -18,6 +18,14 @@ const SUGGESTED_QUERIES = [
   'two sum problem optimal solution explained',
 ];
 
+const PROVIDER_LABELS: Record<string, string> = {
+  serpapi: 'Google search',
+  stackexchange: 'Stack Overflow',
+  duckduckgo: 'DuckDuckGo',
+  ai: 'AI answer',
+  none: 'no results',
+};
+
 export default function SearchPage() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const [query, setQuery] = useState('');
@@ -144,16 +152,22 @@ export default function SearchPage() {
               <Badge variant={result.cached ? 'neutral' : 'primary'}>
                 {result.cached ? 'cached' : 'fresh'}
               </Badge>
-              <Badge variant="neutral">{result.provider}</Badge>
-              <span>{result.results.length} results</span>
+              <Badge variant="neutral">{PROVIDER_LABELS[result.provider] || result.provider}</Badge>
+              <span>
+                {result.results.length > 0
+                  ? `${result.results.length} web results`
+                  : result.answer
+                    ? 'AI answer, no web results'
+                    : 'no results'}
+              </span>
             </div>
 
             {/* Synthesized answer */}
             {result.answer && (
               <Card className="border-brand-secondary/30 bg-brand-secondary/5">
                 <CardHeader>
-                  <CardTitle className="flex items-center justify-between">
-                    <span>Answer</span>
+                  <CardTitle className="flex items-center justify-between gap-3">
+                    <span>{result.provider === 'ai' ? 'AI answer' : 'Answer'}</span>
                     <span className="text-sm font-normal text-brand-textSecondary">
                       {result.answer.generatedBy === 'ai' ? 'AI synthesized' : 'extract-based'} ·{' '}
                       {Number.isFinite(result.answer.confidence)
@@ -166,37 +180,85 @@ export default function SearchPage() {
                   <p className="text-brand-text whitespace-pre-line">{result.answer.summary}</p>
 
                   {result.answer.keyPoints.length > 0 && (
-                    <ul className="mt-4 space-y-2">
-                      {result.answer.keyPoints.map((point, i) => (
-                        <li key={i} className="flex gap-2 text-sm text-brand-text">
-                          <span className="text-brand-secondary">•</span>
-                          {point}
-                        </li>
-                      ))}
-                    </ul>
+                    <div className="mt-5">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-brand-textSecondary">
+                        Key points
+                      </p>
+                      <ul className="mt-2 space-y-2">
+                        {result.answer.keyPoints.map((point, i) => (
+                          <li key={i} className="flex gap-2 text-sm text-brand-text">
+                            <span className="text-brand-secondary">{i + 1}.</span>
+                            <span>{point}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {result.answer.example && (
+                    <div className="mt-5">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-brand-textSecondary">
+                        Example
+                      </p>
+                      <pre className="mt-2 overflow-x-auto rounded-lg border border-brand-border bg-white p-4 text-sm text-brand-text whitespace-pre">
+                        <code>{result.answer.example}</code>
+                      </pre>
+                    </div>
                   )}
 
                   {result.answer.caveats.length > 0 && (
-                    <div className="mt-4 text-xs text-brand-textSecondary">
-                      {result.answer.caveats.map((c, i) => (
-                        <p key={i}>⚠ {c}</p>
-                      ))}
+                    <div className="mt-5">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-brand-textSecondary">
+                        Notes
+                      </p>
+                      <div className="mt-2 space-y-1 text-xs text-brand-textSecondary">
+                        {result.answer.caveats.map((c, i) => (
+                          <p key={i}>⚠ {c}</p>
+                        ))}
+                      </div>
                     </div>
                   )}
 
                   {result.answer.basedOn.length > 0 && (
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      {result.answer.basedOn.map((url, i) => (
-                        <a
-                          key={i}
-                          href={url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-xs text-brand-secondary hover:underline max-w-xs truncate"
-                        >
-                          {url}
-                        </a>
-                      ))}
+                    <div className="mt-5">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-brand-textSecondary">
+                        Sources
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {result.answer.basedOn.map((url, i) => (
+                          <a
+                            key={i}
+                            href={url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs text-brand-secondary hover:underline max-w-xs truncate"
+                          >
+                            {url}
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {(result.answer.followUps?.length ?? 0) > 0 && (
+                    <div className="mt-5">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-brand-textSecondary">
+                        Related questions
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {result.answer.followUps!.map((followUp, i) => (
+                          <button
+                            key={i}
+                            onClick={() => {
+                              setQuery(followUp);
+                              runSearch(followUp);
+                            }}
+                            className="px-3 py-1.5 text-sm rounded-full border border-brand-border bg-white text-brand-textSecondary hover:border-brand-secondary hover:text-brand-secondary transition-colors"
+                          >
+                            {followUp}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   )}
                 </CardContent>
@@ -204,12 +266,13 @@ export default function SearchPage() {
             )}
 
             {/* Empty state */}
-            {result.results.length === 0 && (
+            {result.results.length === 0 && !result.answer && (
               <Card>
                 <CardContent className="p-6">
                   <p className="text-brand-text">
-                    No results found for “{result.query}”. Check the backend
-                    search provider and try a more specific query.
+                    No answer found for “{result.query}”. The AI service is
+                    unavailable or the daily AI limit is reached. Try again
+                    later or make the query more specific.
                   </p>
                 </CardContent>
               </Card>

@@ -40,7 +40,8 @@ export async function synthesizeAnswer(
               content:
                 'You are a technical research assistant for interview preparation. ' +
                 'Answer strictly from the provided search context. If the context is insufficient, say so and lower confidence. ' +
-                'Return ONLY JSON with keys: summary (string), keyPoints (string[]), caveats (string[]), confidence (number 0..1).',
+                'Return ONLY JSON with keys: summary (string), keyPoints (string[]), example (string, short code sample or concrete example, empty string if not useful), ' +
+                'caveats (string[]), followUps (string[], 3 related interview questions), confidence (number 0..1).',
             },
             {
               role: 'user',
@@ -57,6 +58,8 @@ export async function synthesizeAnswer(
       return {
         summary: String(parsed.summary || '').trim() || 'No answer could be synthesized.',
         keyPoints: Array.isArray(parsed.keyPoints) ? parsed.keyPoints.map(String).slice(0, 8) : [],
+        example: typeof parsed.example === 'string' && parsed.example.trim() ? parsed.example.trim() : undefined,
+        followUps: Array.isArray(parsed.followUps) ? parsed.followUps.map(String).slice(0, 4) : [],
         caveats: Array.isArray(parsed.caveats) ? parsed.caveats.map(String).slice(0, 5) : [],
         confidence: clamp01(parsed.confidence ?? 0.6),
         basedOn,

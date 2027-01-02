@@ -501,6 +501,8 @@ export interface WebSearchResult {
 export interface SynthesizedAnswer {
   summary: string;
   keyPoints: string[];
+  example?: string;
+  followUps?: string[];
   caveats: string[];
   confidence: number;
   basedOn: string[];

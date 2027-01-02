@@ -1,6 +1,6 @@
 // ---- Web search providers ------------------------------------------------
 
-export type SearchProviderName = 'serpapi' | 'duckduckgo' | 'stackexchange' | 'none';
+export type SearchProviderName = 'serpapi' | 'duckduckgo' | 'stackexchange' | 'ai' | 'none';
 
 export interface SearchResult {
   title: string;
@@ -28,6 +28,10 @@ export interface ExtractedPageContent {
 export interface SynthesizedAnswer {
   summary: string;
   keyPoints: string[];
+  /** Short code sample or concrete example, when useful */
+  example?: string;
+  /** Related questions the user can search next */
+  followUps?: string[];
   caveats: string[];
   /** Confidence in the synthesized answer, 0..1 */
   confidence: number;

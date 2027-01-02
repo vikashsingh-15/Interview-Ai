@@ -4,7 +4,8 @@ import logger from '../../config/logger';
 import { SearchCache } from './search-cache.model';
 import { runWebSearch, scrapePage } from './search-providers';
 import { synthesizeAnswer } from './answer-synthesis';
-import { WebSearchResponse, SearchResult, ExtractedPageContent } from './web-search.types';
+import { synthesizeAISearch } from './ai-search';
+import { WebSearchResponse, SearchResult, ExtractedPageContent, SynthesizedAnswer } from './web-search.types';
 import { recordQuestionInDailyCalendar } from '../calendar/calendar.service';
 
 /**
@@ -48,7 +49,8 @@ export const webSearchService = {
         config.search.cacheTtlHours
       );
       const cachedResults = (cached?.results || []) as unknown as SearchResult[];
-      if (cached && cachedResults.length > 0) {
+      const cachedAnswer = normalizeAnswer(cached?.answer as WebSearchResponse['answer']);
+      if (cached && (cachedResults.length > 0 || cachedAnswer)) {
         await SearchCache.recordUsage(cached._id);
         logger.info('Search served from cache', { userId, query, cachedAt: cached.fetchedAt });
 
@@ -61,17 +63,28 @@ export const webSearchService = {
           pages: includeScrapedContent
             ? (cached.pages as unknown as ExtractedPageContent[])
             : [],
-          answer: normalizeAnswer(cached.answer as WebSearchResponse['answer']),
+          answer: cachedAnswer,
         };
       }
     }
 
     // 2. Run the search across providers
-    const { provider, results } = await runWebSearch(query, limit);
+    let { provider, results } = await runWebSearch(query, limit);
+
+    // 2b. No web results? Ask the AI model directly so the user still gets
+    //     a structured answer. The provider becomes 'ai'.
+    let aiDirectAnswer: SynthesizedAnswer | undefined;
+    if (provider === 'none' || results.length === 0) {
+      aiDirectAnswer = await synthesizeAISearch(userId, query);
+      if (aiDirectAnswer) {
+        provider = 'ai';
+        results = [];
+      }
+    }
 
     // 3. Scrape top pages when requested
     let pages: ExtractedPageContent[] = [];
-    if (includeScrapedContent && provider !== 'none') {
+    if (includeScrapedContent && provider !== 'none' && provider !== 'ai') {
       const targets = results.slice(0, config.search.maxScrapedPages).map((r) => r.url).filter(Boolean);
       const settled = await Promise.allSettled(targets.map((url) => scrapePage(url)));
       pages = settled.map((s, i) =>
@@ -82,12 +95,15 @@ export const webSearchService = {
     }
 
     // 4. Synthesize answer (AI when configured, heuristic otherwise)
-    const answer = provider === 'none' || results.length === 0
-      ? undefined
-      : await synthesizeAnswer(query, results, pages);
+    const answer = aiDirectAnswer
+      ? aiDirectAnswer
+      : provider === 'none' || results.length === 0
+        ? undefined
+        : await synthesizeAnswer(query, results, pages);
 
-    // 5. Persist to cache (only non-empty results, so failures are retried)
-    if (results.length > 0) {
+    // 5. Persist to cache (only non-empty results or a direct AI answer,
+    //    so failures are retried)
+    if (results.length > 0 || answer) {
       const expiresAt = new Date(Date.now() + config.search.cacheTtlHours * 60 * 60 * 1000);
       try {
         await SearchCache.updateOne(
@@ -149,7 +165,7 @@ export const webSearchService = {
       fetchedAt: new Date(),
       results,
       pages,
-      answer: results.length > 0 ? normalizeAnswer(answer) : undefined,
+      answer: normalizeAnswer(answer),
     };
   },
 
@@ -174,6 +190,11 @@ function normalizeAnswer(answer?: WebSearchResponse['answer']): WebSearchRespons
   return {
     ...answer,
     keyPoints: Array.isArray(answer.keyPoints) ? answer.keyPoints : [],
+    example:
+      typeof answer.example === 'string' && answer.example.trim()
+        ? answer.example.trim()
+        : undefined,
+    followUps: Array.isArray(answer.followUps) ? answer.followUps : [],
     caveats: Array.isArray(answer.caveats) ? answer.caveats : [],
     basedOn: Array.isArray(answer.basedOn) ? answer.basedOn : [],
     confidence: Number.isFinite(raw) ? Math.min(1, Math.max(0, raw)) : 0.5,

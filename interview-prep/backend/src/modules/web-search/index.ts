@@ -11,3 +11,4 @@ export type {
 } from './web-search.types';
 export { runWebSearch, scrapePage, extractMainText } from './search-providers';
 export { synthesizeAnswer } from './answer-synthesis';
+export { synthesizeAISearch } from './ai-search';
