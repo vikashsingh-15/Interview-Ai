@@ -62,9 +62,18 @@ export const config = {
   },
   urls: { frontend },
   search: {
-    provider: process.env.SERPAPI_KEY ? 'serpapi' as const : 'duckduckgo' as const,
+    // auto = SerpApi when a key is set, else StackExchange + DuckDuckGo in parallel.
+    // Never default to a single provider: DuckDuckGo HTML scraping is often blocked.
+    provider: ((() => {
+      const raw = (process.env.SEARCH_PROVIDER || 'auto').trim().toLowerCase();
+      return ['auto', 'serpapi', 'duckduckgo', 'stackexchange', 'none'].includes(raw) ? raw : 'auto';
+    })()) as 'auto' | 'serpapi' | 'duckduckgo' | 'stackexchange' | 'none',
     serpApiKey:process.env.SERPAPI_KEY || '',
-    stackExchange:{enabled:true,key:'',site:'stackoverflow'},
+    stackExchange:{
+      enabled: process.env.SEARCH_STACKEXCHANGE_ENABLED !== 'false',
+      key: process.env.STACKEXCHANGE_KEY || '',
+      site: process.env.STACKEXCHANGE_SITE || 'stackoverflow',
+    },
     maxResults:10,maxScrapedPages:4,scrapeTimeoutMs:10000,maxPageBytes:800000,maxContentChars:4000,
     cacheTtlHours:24,respectRobots:true,synthesizeWithAI:true,
   },

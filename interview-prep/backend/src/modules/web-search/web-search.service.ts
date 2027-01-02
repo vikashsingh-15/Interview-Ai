@@ -39,14 +39,16 @@ export const webSearchService = {
 
     const normalizedQuery = SearchCache.normalizeQuery(query);
 
-    // 1. Fresh cache hit?
+    // 1. Fresh cache hit? Ignore empty cached results so a failed search
+    //    never sticks for the whole cache window.
     if (!noCache) {
       const cached = await SearchCache.findFreshForUser(
         new mongoose.Types.ObjectId(userId),
         normalizedQuery,
         config.search.cacheTtlHours
       );
-      if (cached) {
+      const cachedResults = (cached?.results || []) as unknown as SearchResult[];
+      if (cached && cachedResults.length > 0) {
         await SearchCache.recordUsage(cached._id);
         logger.info('Search served from cache', { userId, query, cachedAt: cached.fetchedAt });
 
@@ -55,11 +57,11 @@ export const webSearchService = {
           provider: cached.provider,
           cached: true,
           fetchedAt: cached.fetchedAt,
-          results: cached.results as unknown as SearchResult[],
+          results: cachedResults,
           pages: includeScrapedContent
             ? (cached.pages as unknown as ExtractedPageContent[])
             : [],
-          answer: cached.answer as WebSearchResponse['answer'],
+          answer: normalizeAnswer(cached.answer as WebSearchResponse['answer']),
         };
       }
     }
@@ -84,27 +86,29 @@ export const webSearchService = {
       ? undefined
       : await synthesizeAnswer(query, results, pages);
 
-    // 5. Persist to cache
-    const expiresAt = new Date(Date.now() + config.search.cacheTtlHours * 60 * 60 * 1000);
-    try {
-      await SearchCache.updateOne(
-        { userId: new mongoose.Types.ObjectId(userId), normalizedQuery },
-        {
-          $set: {
-            query,
-            provider,
-            fetchedAt: new Date(),
-            expiresAt,
-            results,
-            pages,
-            answer,
+    // 5. Persist to cache (only non-empty results, so failures are retried)
+    if (results.length > 0) {
+      const expiresAt = new Date(Date.now() + config.search.cacheTtlHours * 60 * 60 * 1000);
+      try {
+        await SearchCache.updateOne(
+          { userId: new mongoose.Types.ObjectId(userId), normalizedQuery },
+          {
+            $set: {
+              query,
+              provider,
+              fetchedAt: new Date(),
+              expiresAt,
+              results,
+              pages,
+              answer,
+            },
           },
-        },
-        { upsert: true }
-      );
-    } catch (err) {
-      // Cache write failures must not break the search itself
-      logger.warn('Failed to persist search cache', { error: (err as Error).message });
+          { upsert: true }
+        );
+      } catch (err) {
+        // Cache write failures must not break the search itself
+        logger.warn('Failed to persist search cache', { error: (err as Error).message });
+      }
     }
 
     // 6. Record the search in the user's daily calendar record
@@ -145,7 +149,7 @@ export const webSearchService = {
       fetchedAt: new Date(),
       results,
       pages,
-      answer,
+      answer: results.length > 0 ? normalizeAnswer(answer) : undefined,
     };
   },
 
@@ -162,5 +166,18 @@ export const webSearchService = {
     }));
   },
 };
+
+/** Drop broken cached answers and make sure confidence is a valid 0..1 number. */
+function normalizeAnswer(answer?: WebSearchResponse['answer']): WebSearchResponse['answer'] {
+  if (!answer || !String(answer.summary || '').trim()) return undefined;
+  const raw = Number(answer.confidence);
+  return {
+    ...answer,
+    keyPoints: Array.isArray(answer.keyPoints) ? answer.keyPoints : [],
+    caveats: Array.isArray(answer.caveats) ? answer.caveats : [],
+    basedOn: Array.isArray(answer.basedOn) ? answer.basedOn : [],
+    confidence: Number.isFinite(raw) ? Math.min(1, Math.max(0, raw)) : 0.5,
+  };
+}
 
 export default webSearchService;

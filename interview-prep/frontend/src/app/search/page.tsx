@@ -156,7 +156,9 @@ export default function SearchPage() {
                     <span>Answer</span>
                     <span className="text-sm font-normal text-brand-textSecondary">
                       {result.answer.generatedBy === 'ai' ? 'AI synthesized' : 'extract-based'} ·{' '}
-                      {Math.round(result.answer.confidence * 100)}% confidence
+                      {Number.isFinite(result.answer.confidence)
+                        ? `${Math.round(result.answer.confidence * 100)}% confidence`
+                        : 'confidence unavailable'}
                     </span>
                   </CardTitle>
                 </CardHeader>
@@ -197,6 +199,18 @@ export default function SearchPage() {
                       ))}
                     </div>
                   )}
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Empty state */}
+            {result.results.length === 0 && (
+              <Card>
+                <CardContent className="p-6">
+                  <p className="text-brand-text">
+                    No results found for “{result.query}”. Check the backend
+                    search provider and try a more specific query.
+                  </p>
                 </CardContent>
               </Card>
             )}

@@ -156,29 +156,89 @@ function parseDuckDuckGoHtml(html: string): DdgResult[] {
   return results;
 }
 
+/** Parse the lightweight lite.duckduckgo.com/lite/ HTML endpoint. */
+function parseDuckDuckGoLiteHtml(html: string): DdgResult[] {
+  const results: DdgResult[] = [];
+  const linkRegex =
+    /<a[^>]+href="([^"]+)"[^>]*class=['"][^'"]*result-link[^'"]*['"][^>]*>([\s\S]*?)<\/a>/g;
+  const snippetRegex =
+    /<td[^>]*class=['"][^'"]*result-snippet[^'"]*['"][^>]*>([\s\S]*?)<\/td>/g;
+
+  const links: Array<{ url: string; title: string }> = [];
+  let match: RegExpExecArray | null;
+  while ((match = linkRegex.exec(html)) !== null) {
+    let href = match[1];
+    if (href.includes('uddg=')) {
+      try {
+        href = decodeURIComponent(href.split('uddg=')[1].split('&')[0]);
+      } catch {
+        continue;
+      }
+    } else if (href.startsWith('//')) {
+      href = `https:${href}`;
+    }
+    links.push({ url: href, title: stripTags(match[2]) });
+  }
+
+  const snippets: string[] = [];
+  while ((match = snippetRegex.exec(html)) !== null) {
+    snippets.push(stripTags(match[1]));
+  }
+
+  for (let i = 0; i < links.length; i++) {
+    try {
+      const u = new URL(links[i].url);
+      if (!/^https?:$/.test(u.protocol)) continue;
+      results.push({
+        title: links[i].title,
+        url: links[i].url,
+        snippet: snippets[i] || '',
+        source: u.hostname,
+      });
+    } catch {
+      logger.debug('Skipping malformed lite search result URL', { module: 'search', provider: 'duckduckgo' });
+    }
+  }
+  return results;
+}
+
 async function searchWithDuckDuckGo(query: string, limit: number): Promise<SearchResult[]> {
-  try {
-    const res = await fetchWithTimeout(
-      'https://html.duckduckgo.com/html/',
-      config.search.scrapeTimeoutMs,
-      {
+  const endpoints: Array<{
+    url: string;
+    parse: (html: string) => DdgResult[];
+  }> = [
+    { url: 'https://html.duckduckgo.com/html/', parse: parseDuckDuckGoHtml },
+    { url: 'https://lite.duckduckgo.com/lite/', parse: parseDuckDuckGoLiteHtml },
+  ];
+
+  for (const endpoint of endpoints) {
+    try {
+      const res = await fetchWithTimeout(endpoint.url, config.search.scrapeTimeoutMs, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: `q=${encodeURIComponent(query)}&kl=wt-wt`,
+      });
+      if (!res.ok) {
+        logger.warn('DuckDuckGo request failed', {
+          module: 'search', provider: 'duckduckgo', endpoint: endpoint.url, status: res.status,
+        });
+        continue;
       }
-    );
-    if (!res.ok) {
-      logger.warn('DuckDuckGo request failed', { module: 'search', provider: 'duckduckgo', status: res.status });
-      return [];
+      const html = await res.text();
+      const parsed = endpoint.parse(html);
+      if (parsed.length > 0) {
+        return parsed.slice(0, limit).map((r, i) => ({ ...r, score: 50 - i }));
+      }
+      logger.warn('DuckDuckGo returned no parseable results', {
+        module: 'search', provider: 'duckduckgo', endpoint: endpoint.url, bytes: html.length,
+      });
+    } catch (err) {
+      logger.warn('DuckDuckGo search error', {
+        module: 'search', provider: 'duckduckgo', endpoint: endpoint.url, error: (err as Error).message,
+      });
     }
-    const html = await res.text();
-    return parseDuckDuckGoHtml(html)
-      .slice(0, limit)
-      .map((r, i) => ({ ...r, score: 50 - i }));
-  } catch (err) {
-    logger.warn('DuckDuckGo search error', { module: 'search', provider: 'duckduckgo', error: (err as Error).message });
-    return [];
   }
+  return [];
 }
 
 // ---- StackExchange API -------------------------------------------------------
@@ -188,7 +248,7 @@ async function searchWithStackExchange(query: string, limit: number): Promise<Se
 
   try {
     const params = new URLSearchParams({
-      order: 'relevance',
+      order: 'desc',
       sort: 'relevance',
       site: config.search.stackExchange.site,
       pagesize: String(Math.min(Math.max(limit, 1), 30)),
