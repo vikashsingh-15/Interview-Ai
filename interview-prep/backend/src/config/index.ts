@@ -6,6 +6,10 @@ import os from 'os';
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 const env = process.env.NODE_ENV || 'development';
 const frontend = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+// Search AI fallback has its own daily budget so heavy search use never
+// blocks question generation or other AI features.
+const parsedSearchAiLimit = Number.parseInt(process.env.AI_SEARCH_DAILY_LIMIT || '', 10);
+const searchAiDailyRequestLimit = Number.isInteger(parsedSearchAiLimit) && parsedSearchAiLimit > 0 ? parsedSearchAiLimit : 20;
 
 export const config = {
   nodeEnv: env, isDevelopment: env === 'development', isProduction: env === 'production', isTest: env === 'test',
@@ -33,7 +37,7 @@ export const config = {
     model: process.env.AI_MODEL || '',
     customBaseURL: process.env.AI_BASE_URL || '',
     embeddingModel: process.env.AI_EMBEDDING_MODEL || '',
-    timeout:60000, retryCount:1, dailyRequestLimit:40,
+    timeout:60000, retryCount:1, dailyRequestLimit:40, searchDailyRequestLimit:searchAiDailyRequestLimit,
     // Provider 1 is the primary; existing AI_FALLBACK_* is Provider 2 and
     // AI_FALLBACK_2_* / AI_FALLBACK_3_* are Providers 3 and 4.
     fallback: {

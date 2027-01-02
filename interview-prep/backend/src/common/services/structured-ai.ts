@@ -49,14 +49,20 @@ export function extractJsonObject(content: string): unknown {
 export async function structuredAIMeta<T extends z.ZodTypeAny>(input: {
   userId: string; purpose: string; version: string; system: string; context: unknown; schema: T;
   preferredProvider?: string; timeoutMs?: number; retryCount?: number;
+  /** Separate counter namespace (for example 'search') with its own daily budget. */
+  limitNamespace?: string; dailyLimit?: number;
 }): Promise<StructuredAIResult<z.output<T>>> {
   if (!hasAnyAI()) throw new Error('AI is not configured. Set AI_API_KEY and AI_MODEL, or configure a complete fallback provider.');
   const day = new Date().toISOString().slice(0, 10);
-  await AIUsage.updateOne({ userId: input.userId, day }, { $setOnInsert: { requests: 0 } }, { upsert: true })
+  // Namespaced counters use a distinct userId key in the same collection, so
+  // they stay apart from the shared limit without a schema change.
+  const usageKey = input.limitNamespace ? `${input.userId}:${input.limitNamespace}` : input.userId;
+  const dailyLimit = input.dailyLimit ?? config.ai.dailyRequestLimit;
+  await AIUsage.updateOne({ userId: usageKey, day }, { $setOnInsert: { requests: 0 } }, { upsert: true })
     .catch(e => { if (e.code !== 11000) throw e; });
-  const reserved = await AIUsage.findOneAndUpdate({ userId: input.userId, day,
-    requests: { $lt: config.ai.dailyRequestLimit } }, { $inc: { requests: 1 } }, { new: true });
-  if (!reserved) throw new Error('Daily AI request limit reached');
+  const reserved = await AIUsage.findOneAndUpdate({ userId: usageKey, day,
+    requests: { $lt: dailyLimit } }, { $inc: { requests: 1 } }, { new: true });
+  if (!reserved) throw new Error(input.limitNamespace ? 'Daily AI search limit reached' : 'Daily AI request limit reached');
   const context = JSON.stringify(input.context);
   if (context.length > 50000) throw new Error('AI context exceeds safety limit');
   const started = Date.now();

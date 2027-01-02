@@ -195,6 +195,7 @@ router.get(
           hasApiKey: Boolean(aiConfig.ai.fallback.apiKey),
         },
         dailyRequestLimit: aiConfig.ai.dailyRequestLimit,
+        searchDailyRequestLimit: aiConfig.ai.searchDailyRequestLimit,
         recentRequests: recent.map((r: any) => ({
           purpose: r.purpose, provider: r.provider, model: r.model,
           status: r.status, at: r.createdAt,

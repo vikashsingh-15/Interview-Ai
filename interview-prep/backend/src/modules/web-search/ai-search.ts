@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import config from '../../config';
 import logger from '../../config/logger';
 import { aiFailureDetails } from '../../common/services/ai-provider';
 import { structuredAIMeta } from '../../common/services/structured-ai';
@@ -55,6 +56,9 @@ export async function synthesizeAISearch(
       context: { question: query },
       schema: aiSearchSchema,
       timeoutMs: 45000,
+      // Own daily counter and budget, separate from other AI features.
+      limitNamespace: 'search',
+      dailyLimit: config.ai.searchDailyRequestLimit,
     });
 
     const summary = String(result.summary || '').trim();
