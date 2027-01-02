@@ -17,7 +17,7 @@ dist/
 .env.*
 !.env.example
 
-# Local MongoDB data directory (in-memory runner for development)
+# Local MongoDB data directory for the development launcher
 backend/mongodb-data/
 *.wt
 

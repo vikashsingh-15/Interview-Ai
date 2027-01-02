@@ -18,7 +18,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, mkdirSync } from 'node:fs';
 import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -143,7 +142,9 @@ async function main() {
         fail('db', 'no mongod binary found in backend/node_modules/.cache/mongodb-memory-server. '
           + 'Run "npm install" in backend/ first, or start MongoDB yourself.');
       } else {
-        const dbpath = path.join(os.tmpdir(), 'interview-prep-mongo');
+        // Keep local data inside the project so OS temp cleanup or a reboot
+        // cannot delete notes, saved questions and practice history.
+        const dbpath = path.join(root, 'backend', 'mongodb-data');
         mkdirSync(dbpath, { recursive: true });
         start('db', mongod, ['--dbpath', dbpath, '--port', String(MONGO_PORT), '--quiet'], { dir: 'backend' });
         if (!(await waitForPort('db', MONGO_PORT, 30000))) return shutdown(1);
@@ -166,9 +167,13 @@ async function main() {
   }
 
   if (wants('frontend')) {
+    // When the local API is part of this run, point the browser at it instead
+    // of a deployed backend URL from .env, so local data stays in one database.
+    const localBackend = `http://localhost:${BACKEND_PORT}`;
+    const backendUrl = wants('backend') ? localBackend : (process.env.BACKEND_API_URL || localBackend);
     start('frontend', 'npx', ['next', 'dev', '-p', String(FRONTEND_PORT)], {
       dir: 'frontend',
-      env: { PORT: String(FRONTEND_PORT), BACKEND_API_URL: process.env.BACKEND_API_URL || `http://localhost:${BACKEND_PORT}` },
+      env: { PORT: String(FRONTEND_PORT), BACKEND_API_URL: backendUrl },
     });
     if (!(await waitForPort('frontend', FRONTEND_PORT, 120000))) return shutdown(1);
     started.push('frontend');

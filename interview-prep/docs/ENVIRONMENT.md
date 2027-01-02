@@ -19,6 +19,7 @@ Dashboard/shell variables take precedence over the ignored local `interview-prep
 | AI_FALLBACK_BASE_URL | Backend configuration, optional | Custom fallback endpoint. |
 | AI_EMBEDDING_MODEL | Backend configuration, optional | Semantic duplicate detection; preserve. |
 | SERPAPI_KEY | Backend secret, optional | Paid search; public search alternatives remain supported. |
+| TAVILY_API_KEY | Backend secret, optional | Tavily live web search; used first in auto mode. |
 | NODE_ENV | Backend/framework runtime, production required | production on Render; test set by isolated tests. |
 | PORT | Backend runtime configuration | Render supplies it; validated integer 1–65535; local 3001 fallback. Next has its own CLI/runtime PORT. |
 | TRUST_PROXY_HOPS | Backend deployment configuration | 0 locally, defaults to 1 in production. Adjust only after verifying ingress path and sanitized forwarded headers. |

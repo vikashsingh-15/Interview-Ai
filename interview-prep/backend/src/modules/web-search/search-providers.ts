@@ -9,6 +9,7 @@ import {
 /**
  * Search providers
  * ----------------
+ * - Tavily: live web results, requires TAVILY_API_KEY
  * - SerpApi: best quality, requires SERPAPI_KEY
  * - DuckDuckGo HTML: free fallback, no key required
  * - StackExchange API: free, great for Q&A-style queries
@@ -32,6 +33,57 @@ async function fetchWithTimeout(url: string, timeoutMs: number, init?: RequestIn
     });
   } finally {
     clearTimeout(timer);
+  }
+}
+
+// ---- Tavily ---------------------------------------------------------------
+
+async function searchWithTavily(query: string, limit: number): Promise<SearchResult[]> {
+  const key = config.search.tavilyApiKey;
+  if (!key) return [];
+
+  try {
+    const res = await fetchWithTimeout('https://api.tavily.com/search', config.search.scrapeTimeoutMs, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${key}`,
+      },
+      body: JSON.stringify({
+        query,
+        search_depth: 'basic',
+        max_results: Math.min(Math.max(limit, 1), 20),
+        include_answer: false,
+      }),
+    });
+    if (!res.ok) {
+      logger.warn('Tavily request failed', { module: 'search', provider: 'tavily', status: res.status });
+      return [];
+    }
+
+    const data: any = await res.json();
+    const items: any[] = Array.isArray(data.results) ? data.results : [];
+    return items
+      .map((r, i) => {
+        let source = 'web';
+        try {
+          if (r.url) source = new URL(r.url).hostname.replace(/^www\./, '');
+        } catch {
+          // Keep the generic source label for malformed URLs.
+        }
+        return {
+          title: r.title || '',
+          url: r.url || '',
+          snippet: String(r.content || '').slice(0, 1200),
+          source,
+          score: typeof r.score === 'number' ? Math.round(r.score * 100) : 50 - i,
+          metadata: r.published_date ? { publishedDate: r.published_date } : undefined,
+        };
+      })
+      .filter((r) => r.url || r.snippet);
+  } catch (err) {
+    logger.warn('Tavily search error', { module: 'search', provider: 'tavily', error: (err as Error).message });
+    return [];
   }
 }
 
@@ -340,10 +392,11 @@ export interface SearchDispatcherResult {
 
 /**
  * Run a web search. With provider=auto:
- *   1. SerpApi when a key is configured
- *   2. StackExchange (free, great for Q&A)
- *   3. DuckDuckGo HTML scraping (free fallback)
- * Results from providers are merged with SerpApi/StackExchange taking priority.
+ *   1. Tavily when TAVILY_API_KEY is configured
+ *   2. SerpApi when SERPAPI_KEY is configured
+ *   3. StackExchange (free, great for Q&A)
+ *   4. DuckDuckGo HTML scraping (free fallback)
+ * Priority order: Tavily > SerpApi > StackExchange > DuckDuckGo.
  */
 export async function runWebSearch(query: string, limit: number): Promise<SearchDispatcherResult> {
   const max = limit > 0 ? Math.min(limit, config.search.maxResults) : config.search.maxResults;
@@ -353,6 +406,7 @@ export async function runWebSearch(query: string, limit: number): Promise<Search
     return { provider: 'none', results: [] };
   }
 
+  const useTavily = provider === 'tavily' || (provider === 'auto' && !!config.search.tavilyApiKey);
   const useSerpApi = provider === 'serpapi' || (provider === 'auto' && !!config.search.serpApiKey);
   const useStackExchange =
     provider === 'auto'
@@ -361,6 +415,7 @@ export async function runWebSearch(query: string, limit: number): Promise<Search
   const useDuckDuckGo = provider === 'auto' || provider === 'duckduckgo';
 
   const tasks: Array<{ name: SearchProviderName; run: () => Promise<SearchResult[]> }> = [];
+  if (useTavily) tasks.push({ name: 'tavily', run: () => searchWithTavily(query, max) });
   if (useSerpApi) tasks.push({ name: 'serpapi', run: () => searchWithSerpApi(query, max) });
   if (useStackExchange) tasks.push({ name: 'stackexchange', run: () => searchWithStackExchange(query, max) });
   if (useDuckDuckGo) tasks.push({ name: 'duckduckgo', run: () => searchWithDuckDuckGo(query, max) });
@@ -374,8 +429,8 @@ export async function runWebSearch(query: string, limit: number): Promise<Search
     }
   });
 
-  // Priority order: SerpApi > StackExchange > DuckDuckGo
-  const ordered: SearchProviderName[] = ['serpapi', 'stackexchange', 'duckduckgo'];
+  // Priority order: Tavily > SerpApi > StackExchange > DuckDuckGo
+  const ordered: SearchProviderName[] = ['tavily', 'serpapi', 'stackexchange', 'duckduckgo'];
   for (const name of ordered) {
     const results = byProvider.get(name);
     if (results && results.length > 0) {

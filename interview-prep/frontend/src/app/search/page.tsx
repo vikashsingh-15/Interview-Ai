@@ -19,6 +19,7 @@ const SUGGESTED_QUERIES = [
 ];
 
 const PROVIDER_LABELS: Record<string, string> = {
+  tavily: 'Tavily search',
   serpapi: 'Google search',
   stackexchange: 'Stack Overflow',
   duckduckgo: 'DuckDuckGo',

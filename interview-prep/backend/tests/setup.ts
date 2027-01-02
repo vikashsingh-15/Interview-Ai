@@ -20,6 +20,7 @@ process.env.AI_FALLBACK_3_API_KEY='';
 process.env.AI_FALLBACK_3_MODEL='';
 process.env.AI_FALLBACK_3_BASE_URL='';
 process.env.SERPAPI_KEY='';
+process.env.TAVILY_API_KEY='';
 process.env.GOOGLE_CLIENT_ID='fixture-google-client';
 process.env.GOOGLE_CLIENT_SECRET='fixture-google-secret';
 

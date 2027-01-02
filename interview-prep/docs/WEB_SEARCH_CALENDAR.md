@@ -19,10 +19,12 @@ User query
    |  miss
    v
 [2] Provider fan-out (auto mode runs these in parallel)
+      Tavily         (live web results, needs TAVILY_API_KEY)
       SerpApi        (best quality, needs SERPAPI_KEY)
       StackExchange  (free Q&A: question body + accepted answer)
       DuckDuckGo     (free HTML scraping fallback)
-   |  first provider with results wins (priority: serpapi > stackexchange > ddg)
+   |  first provider with results wins (priority: tavily > serpapi > stackexchange > ddg)
+   |  when no web results: AI answer fallback (own daily limit, AI_SEARCH_DAILY_LIMIT)
    v
 [3] Optional page scraping (includeScrapedContent=true)
       - fetches top N pages (SEARCH_MAX_SCRAPED_PAGES)
@@ -68,9 +70,14 @@ and an optional `answer` with `summary`, `keyPoints[]`, `caveats[]`,
 ### Environment variables
 
 ```env
-# auto | serpapi | duckduckgo | none   ('auto' = serpapi if key set, else free providers)
+# auto | tavily | serpapi | duckduckgo | stackexchange | none
+# ('auto' = tavily if key set, serpapi if key set, else free providers)
 SEARCH_PROVIDER=auto
 SERPAPI_KEY=
+TAVILY_API_KEY=                       # enables Tavily live web search (used first in auto mode)
+
+# Daily limit for the search AI fallback (separate from the shared AI limit)
+AI_SEARCH_DAILY_LIMIT=20
 
 SEARCH_STACKEXCHANGE_ENABLED=true
 STACKEXCHANGE_KEY=                     # optional, raises API quota

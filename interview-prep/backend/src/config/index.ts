@@ -66,12 +66,14 @@ export const config = {
   },
   urls: { frontend },
   search: {
-    // auto = SerpApi when a key is set, else StackExchange + DuckDuckGo in parallel.
-    // Never default to a single provider: DuckDuckGo HTML scraping is often blocked.
+    // auto = Tavily when TAVILY_API_KEY is set, SerpApi when SERPAPI_KEY is set,
+    // else StackExchange + DuckDuckGo in parallel. Never default to a single
+    // provider: DuckDuckGo HTML scraping is often blocked.
     provider: ((() => {
       const raw = (process.env.SEARCH_PROVIDER || 'auto').trim().toLowerCase();
-      return ['auto', 'serpapi', 'duckduckgo', 'stackexchange', 'none'].includes(raw) ? raw : 'auto';
-    })()) as 'auto' | 'serpapi' | 'duckduckgo' | 'stackexchange' | 'none',
+      return ['auto', 'tavily', 'serpapi', 'duckduckgo', 'stackexchange', 'none'].includes(raw) ? raw : 'auto';
+    })()) as 'auto' | 'tavily' | 'serpapi' | 'duckduckgo' | 'stackexchange' | 'none',
+    tavilyApiKey: process.env.TAVILY_API_KEY || '',
     serpApiKey:process.env.SERPAPI_KEY || '',
     stackExchange:{
       enabled: process.env.SEARCH_STACKEXCHANGE_ENABLED !== 'false',

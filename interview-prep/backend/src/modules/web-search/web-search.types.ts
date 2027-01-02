@@ -1,6 +1,6 @@
 // ---- Web search providers ------------------------------------------------
 
-export type SearchProviderName = 'serpapi' | 'duckduckgo' | 'stackexchange' | 'ai' | 'none';
+export type SearchProviderName = 'tavily' | 'serpapi' | 'duckduckgo' | 'stackexchange' | 'ai' | 'none';
 
 export interface SearchResult {
   title: string;

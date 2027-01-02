@@ -79,7 +79,7 @@ const searchCacheSchema = new Schema<ISearchCache>(
 
     provider: {
       type: String,
-      enum: ['serpapi', 'duckduckgo', 'stackexchange', 'ai', 'none'],
+      enum: ['tavily', 'serpapi', 'duckduckgo', 'stackexchange', 'ai', 'none'],
       required: true,
     },
     fetchedAt: { type: Date, required: true, default: Date.now },
